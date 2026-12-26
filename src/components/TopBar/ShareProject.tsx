@@ -5,6 +5,7 @@ import { publishProject, signIn, signInWithGoogle } from '../../store/shareProje
 import type { StoreState } from '../../store/types'
 import { theme } from '../../styles/theme'
 import GoogleSignIn from './GoogleSignIn'
+import { MOBILE_QUERY } from '../../styles/mobile'
 
 const Dialog = styled.dialog`
   width: min(420px, 90vw);
@@ -18,6 +19,14 @@ const Dialog = styled.dialog`
   form { gap: 12px; }
   input { width: 100%; padding: 6px; }
   footer { display: flex; gap: 8px; }
+
+  @media ${MOBILE_QUERY} {
+    max-height: 90dvh;
+    margin: auto;
+    overflow: auto;
+    input { min-height: 44px; font-size: 16px; }
+    button { min-height: 44px; }
+  }
 `
 
 export default function ShareProject({ getState, onClose }: {

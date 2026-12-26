@@ -1,6 +1,6 @@
 import { styled } from '@linaria/react'
 import { theme, fontSize } from '../../styles/theme'
-import { useStore } from '../../store/useStore'
+import { redo, undo, useStore } from '../../store/useStore'
 import { audioStats, getLatencyMs, resumeAudio } from '../../audio/engine'
 import { exportProject, importProject } from '../../store/persist'
 import { useState, useEffect, useCallback, useRef } from 'react'
@@ -16,6 +16,17 @@ const Bar = styled.div`
   background: ${theme.transportBg};
   border-bottom: 1px solid ${theme.panelBorder};
   user-select: none;
+`
+
+const MobileControls = styled.div`
+  display: grid;
+  gap: 4px;
+  padding: 4px;
+
+  > div { display: flex; gap: 4px; align-items: center; }
+  button { min-height: 44px; min-width: 44px; }
+  select, input:not([type='file']) { min-height: 44px; font-size: 16px; }
+  select { flex: 1; min-width: 0; color: ${theme.textBright}; background: ${theme.surface}; }
 `
 
 const MenuRow = styled.div`
@@ -266,7 +277,7 @@ function TimingIndicator() {
   )
 }
 
-export default function TopBar() {
+export default function TopBar({ mobile = false }: { mobile?: boolean }) {
   const { getState, setState, subscribe } = useStore()
   const [, forceUpdate] = useState(0)
   const fileRef = useRef<HTMLInputElement | null>(null)
@@ -360,6 +371,39 @@ export default function TopBar() {
     e.target.value = ''
     return null
   }, [setState])
+
+  const projectInput = <input ref={fileRef} type="file" accept="application/json" hidden onChange={handleFileChange} />
+  const shareDialog = sharingProject && <ShareProject getState={getState} onClose={() => setSharingProject(false)} />
+
+  if (mobile) return (
+    <Bar>
+      <MobileControls>
+        <div>
+          <Button $active={isPlaying} title={isPlaying ? 'Pause' : 'Play'} onClick={isPlaying ? handlePause : handlePlay}>{isPlaying ? '❚❚' : '▶'}</Button>
+          <Button title="Stop" onClick={handleStop}>■</Button>
+          <BpmControl>
+            <Label>BPM</Label>
+            <BpmInput aria-label="Tempo in BPM" inputMode="numeric" value={bpmText} onChange={handleBpmChange} onBlur={commitBpm}
+              onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} />
+          </BpmControl>
+          <Button $active={!patternMode} aria-label="Playback mode" onClick={() => setState({ patternMode: !patternMode })}>{patternMode ? 'PAT' : 'SONG'}</Button>
+          <select aria-label="Pattern" value={currentPattern} onChange={(event) => setState({ currentPattern: Number(event.target.value) })}>
+            {patterns.map((pattern) => <option key={pattern.id} value={pattern.id}>{pattern.name}</option>)}
+          </select>
+        </div>
+        <div>
+          <FileMenu />
+          <Button title="Undo" onClick={undo}>↶</Button>
+          <Button title="Redo" onClick={redo}>↷</Button>
+          <Button title="Save project" onClick={handleSave}>SAVE</Button>
+          <Button title="Load project" onClick={handleLoad}>LOAD</Button>
+          <Button title="Save project and get a share link" onClick={() => setSharingProject(true)}>SHARE</Button>
+        </div>
+      </MobileControls>
+      {projectInput}
+      {shareDialog}
+    </Bar>
+  )
 
   return (
     <Bar>
@@ -458,15 +502,9 @@ export default function TopBar() {
           <TimingIndicator />
           <Button title="Save project" onClick={handleSave}>SAVE</Button>
           <Button title="Save project and get a share link" onClick={() => setSharingProject(true)}>SHARE</Button>
-          {sharingProject && <ShareProject getState={getState} onClose={() => setSharingProject(false)} />}
+          {shareDialog}
           <Button title="Load project" onClick={handleLoad}>LOAD</Button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="application/json"
-            style={{ display: 'none' }}
-            onChange={handleFileChange}
-          />
+          {projectInput}
           <Label>{patternName}</Label>
           <div
             style={{

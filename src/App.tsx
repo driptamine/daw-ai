@@ -14,12 +14,18 @@ import { useTransport } from './hooks/useTransport'
 import { resumeAudio } from './audio/engine'
 import { theme } from './styles/theme'
 import { openSharedProject } from './store/shareProject'
+import { MOBILE_QUERY } from './styles/mobile'
 
 const AppContainer = styled.div`
   display: flex;
   flex-direction: column;
   height: 100vh;
   background: ${theme.bg};
+
+  @media ${MOBILE_QUERY} {
+    height: 100dvh;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
 `
 
 const MainArea = styled.div`
@@ -45,15 +51,86 @@ const ProjectMessage = styled.div`
   font: 16px sans-serif;
 `
 
+const MobileTabs = styled.nav`
+  flex: none;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 4px;
+  background: ${theme.panelBg};
+
+  button {
+    flex: 1 0 auto;
+    min-height: 44px;
+    padding: 0 12px;
+    color: ${theme.textBright};
+    background: ${theme.surface};
+    border: 1px solid ${theme.panelBorder};
+    border-radius: 4px;
+    font: inherit;
+  }
+
+  button[aria-pressed='true'] {
+    color: #111;
+    background: ${theme.accent};
+  }
+`
+
+const MobilePanel = styled.section`
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+
+  [data-editor-tools] {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+  }
+
+  [data-editor-tools] > * { flex-shrink: 0; }
+  [data-editor-tools] button, [data-editor-tools] select { min-height: 40px; }
+  input, select { font-size: 16px; }
+`
+
+const panels = [
+  { id: 'playlist', title: 'Playlist', label: 'Playlist', Editor: Playlist },
+  { id: 'channelRack', title: 'Channel Rack', label: 'Steps', Editor: ChannelRack },
+  { id: 'pianoRoll', title: 'Piano Roll', label: 'Piano', Editor: PianoRoll },
+  { id: 'mixer', title: 'Mixer', label: 'Mixer', Editor: Mixer },
+] as const
+type MobilePanelId = (typeof panels)[number]['id'] | (typeof SOUND_WINDOWS)[number]['id']
+
 const projectId = /^\/project\/([1-9][0-9]*)\/?$/.exec(window.location.pathname)?.[1]
 
 function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [mobile, setMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches)
+  const [mobilePanel, setMobilePanel] = useState<MobilePanelId>('playlist')
   const [projectStatus, setProjectStatus] = useState(projectId ? 'loading' : 'ready')
   const { getState, setState, subscribe } = useStore()
   const [, forceUpdate] = useState(0)
 
   useTransport()
+
+  useEffect(() => {
+    const query = window.matchMedia(MOBILE_QUERY)
+    const update = () => setMobile(query.matches)
+    query.addEventListener('change', update)
+    update()
+    return () => query.removeEventListener('change', update)
+  }, [])
+
+  useEffect(() => {
+    if (!mobile) return
+    let targets = getState().soundBrowserTargets
+    return subscribe((state) => {
+      const updated = SOUND_WINDOWS.find(({ bank }) => state.soundBrowserTargets?.[bank] !== targets?.[bank])
+      targets = state.soundBrowserTargets
+      if (updated) setMobilePanel(updated.id)
+    })
+  }, [mobile, getState, subscribe])
 
   useEffect(() => {
     if (!projectId) return
@@ -131,8 +208,21 @@ function App() {
 
   return (
     <AppContainer>
-      <TopBar />
-      <MainArea>
+      <TopBar mobile={mobile} />
+      {mobile ? <>
+        <MobileTabs aria-label="Editors">
+          {[...panels, ...SOUND_WINDOWS].map(({ id, label }) => (
+            <button key={id} type="button" aria-pressed={mobilePanel === id} onClick={() => setMobilePanel(id)}>{label}</button>
+          ))}
+        </MobileTabs>
+        <MobilePanel aria-label={([...panels, ...SOUND_WINDOWS].find(({ id }) => id === mobilePanel))?.title}>
+          {mobilePanel === 'playlist' && <Playlist mobile onOpenPattern={() => setMobilePanel('pianoRoll')} />}
+          {mobilePanel === 'channelRack' && <ChannelRack />}
+          {mobilePanel === 'pianoRoll' && <PianoRoll />}
+          {mobilePanel === 'mixer' && <Mixer />}
+          {SOUND_WINDOWS.map(({ id, bank }) => mobilePanel === id && <SoundBrowser key={id} bank={bank} />)}
+        </MobilePanel>
+      </> : <MainArea>
         <BrowserSidebar
           open={sidebarOpen}
           onToggle={() => setSidebarOpen((o) => !o)}
@@ -164,7 +254,7 @@ function App() {
             </DraggableWindow>
           ))}
         </ContentArea>
-      </MainArea>
+      </MainArea>}
     </AppContainer>
   )
 }

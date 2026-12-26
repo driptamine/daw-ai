@@ -786,7 +786,7 @@ export default function PianoRoll() {
 
   return (
     <Container aria-label="Piano Roll" style={{ ['--piano-step-width' as string]: `${stepWidth}px`, ['--piano-grid-width' as string]: `${gridWidth}px`, ['--piano-grid-opacity' as string]: gridOpacity }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', padding: '2px 8px', background: theme.surface, borderBottom: `1px solid ${theme.panelBorder}`, flexShrink: 0 }}>
+      <div data-editor-tools style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', padding: '2px 8px', background: theme.surface, borderBottom: `1px solid ${theme.panelBorder}`, flexShrink: 0 }}>
         <ToolBtn $active={tool === 'draw'} title="Draw" onClick={() => setTool('draw')}>
           ✏ Draw
         </ToolBtn>
@@ -973,7 +973,7 @@ export default function PianoRoll() {
         </label>
       </div>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: '4px 8px', background: theme.surface, borderBottom: `1px solid ${theme.panelBorder}`, flexShrink: 0 }}>
+      <div data-editor-tools style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: '4px 8px', background: theme.surface, borderBottom: `1px solid ${theme.panelBorder}`, flexShrink: 0 }}>
         <input ref={midiInputRef} type="file" accept=".mid,.midi,audio/midi,audio/x-midi" hidden onChange={handleMidiImport} />
         <ToolBtn $active={false} disabled={midiBusy} onClick={() => midiInputRef.current?.click()} title="Импортировать MIDI-треки в новые паттерны">{midiBusy ? 'Importing…' : 'Import MIDI'}</ToolBtn>
         <ToolBtn $active={false} disabled={!currentPattern?.notes.length || midiBusy} onClick={handleMidiExport} title="Экспортировать ноты выбранного паттерна в .mid">Export MIDI</ToolBtn>

@@ -2,7 +2,7 @@ import { styled } from '@linaria/react'
 import { theme, fontSize } from '../../styles/theme'
 import { useStore } from '../../store/useStore'
 import { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react'
-import type { DragEvent as ReactDragEvent, MouseEvent as ReactMouseEvent, UIEvent as ReactUIEvent } from 'react'
+import type { DragEvent as ReactDragEvent, PointerEvent as ReactPointerEvent, UIEvent as ReactUIEvent } from 'react'
 import type { AudioClip, Clip } from '../../store/types'
 import { decodeAudioFile } from '../../audio/engine'
 import { computePeaks, getAudioAsset, loadAudioFile, registerAudioAsset, removeAudioAsset, saveAudioFile } from '../../audio/assets'
@@ -377,7 +377,9 @@ const DropOverlay = styled.div`
   pointer-events: none;
 `
 
-export default function Playlist() {
+export default function Playlist({ mobile = false, onOpenPattern }: { mobile?: boolean; onOpenPattern?: () => void }) {
+  const audioInput = useRef<HTMLInputElement>(null)
+  const [erasing, setErasing] = useState(false)
   const { getState, subscribe } = useStore()
   const [, forceUpdate] = useState(0)
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -561,31 +563,9 @@ export default function Playlist() {
     if (dragDepthRef.current === 0) setIsDragOver(false)
   }, [])
 
-  const handleDrop = useCallback(async (e: ReactDragEvent<HTMLDivElement>) => {
-    if (!hasFileDrag(e)) return
-    e.preventDefault()
-    dragDepthRef.current = 0
-    setIsDragOver(false)
-
-    const files = Array.from(e.dataTransfer.files).filter(isAudioFile)
+  const importAudio = useCallback(async (files: File[], dropBar: number, dropTrack: number) => {
     if (!files.length) return
-
-    const snapshot = getState()
-    const rect = timelineRef.current?.getBoundingClientRect()
-    const tracksRect = tracksRef.current?.getBoundingClientRect()
-    const dropBar = rect
-      ? Math.max(0, Math.min(totalBars - 1, snapBars((e.clientX - rect.left) / barWidth)))
-      : 0
-    const dropTrack = tracksRect
-      ? Math.max(
-          0,
-          Math.min(
-            Math.max(0, (snapshot.channels.length || 1) - 1),
-            Math.floor((e.clientY - tracksRect.top) / rowHeight),
-          ),
-        )
-      : 0
-    const secondsPerBar = (60 / snapshot.bpm) * 4
+    const secondsPerBar = 240 / getState().bpm
 
     setIsImporting(true)
     const newClips: AudioClip[] = []
@@ -632,11 +612,28 @@ export default function Playlist() {
       audioClips: [...latest.audioClips, ...newClips],
       playlistLength: Math.max(latest.playlistLength, Math.ceil(endBar)),
     })
-  }, [getState, barWidth, rowHeight, totalBars, snapBars])
+  }, [getState])
+
+  const handleDrop = (e: ReactDragEvent<HTMLDivElement>) => {
+    if (!hasFileDrag(e)) return
+    e.preventDefault()
+    dragDepthRef.current = 0
+    setIsDragOver(false)
+    const rect = timelineRef.current?.getBoundingClientRect()
+    const tracksRect = tracksRef.current?.getBoundingClientRect()
+    const bar = rect ? Math.max(0, Math.min(totalBars - 1, snapBars((e.clientX - rect.left) / barWidth))) : 0
+    const track = tracksRect ? Math.max(0, Math.min(getState().channels.length - 1, Math.floor((e.clientY - tracksRect.top) / rowHeight))) : 0
+    void importAudio(Array.from(e.dataTransfer.files).filter(isAudioFile), bar, track)
+  }
 
   const handleClipDoubleClick = useCallback((clip: Clip) => {
     const s = getState()
     if (clip.patternId == null) return
+    if (onOpenPattern) {
+      s.setState({ currentPattern: clip.patternId })
+      onOpenPattern()
+      return
+    }
     const newZ = (s.maxZIndex || 10) + 1
     const layouts = { ...s.windowLayout }
     if (layouts.pianoRoll) layouts.pianoRoll = { ...layouts.pianoRoll, zIndex: newZ }
@@ -646,7 +643,7 @@ export default function Playlist() {
       windowLayout: layouts,
       maxZIndex: newZ,
     })
-  }, [getState])
+  }, [getState, onOpenPattern])
 
   const handleToggleTrack = useCallback((trackIdx: number) => {
     const s = getState()
@@ -656,7 +653,7 @@ export default function Playlist() {
     s.setState({ channels: newChannels })
   }, [getState])
 
-  const handleSelectedClipMouseDown = useCallback((clip: Clip | AudioClip, e: ReactMouseEvent<HTMLDivElement>) => {
+  const handleSelectedClipMouseDown = useCallback((clip: Clip | AudioClip, e: ReactPointerEvent<HTMLDivElement>) => {
     const key = clipKey(clip)
     if (tool !== 'select' && !e.shiftKey && !selectedClips.has(key)) {
       setSelectedClips(new Set())
@@ -709,7 +706,7 @@ export default function Playlist() {
         playlistLength: Math.max(current.playlistLength, ...group.map((item) => Math.ceil(item.startBar + bars + item.lengthBars))),
       })
     }
-    const onMove = (event: MouseEvent) => {
+    const onMove = (event: PointerEvent) => {
       pointerX = event.clientX
       pointerY = event.clientY
       applyMove()
@@ -718,17 +715,19 @@ export default function Playlist() {
     const stopScroll = startEdgeAutoScroll(() => scrollRef.current, () => pointerX, applyMove, () => pointerY)
     const onUp = () => {
       stopScroll()
-      document.removeEventListener('mousemove', onMove)
-      document.removeEventListener('mouseup', onUp)
+      document.removeEventListener('pointermove', onMove)
+      document.removeEventListener('pointerup', onUp)
+      document.removeEventListener('pointercancel', onUp)
       gestureCleanup.current = null
     }
     gestureCleanup.current = onUp
-    document.addEventListener('mousemove', onMove)
-    document.addEventListener('mouseup', onUp)
+    document.addEventListener('pointermove', onMove)
+    document.addEventListener('pointerup', onUp)
+    document.addEventListener('pointercancel', onUp)
     return true
   }, [tool, selectedClips, getState, barWidth, rowHeight, snapBars])
 
-  const handleSelectionBox = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
+  const handleSelectionBox = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     if (tool !== 'select' || e.button !== 0) return
     e.preventDefault()
     e.stopPropagation()
@@ -760,7 +759,7 @@ export default function Playlist() {
       }
       setSelectedClips(selection)
     }
-    const onMove = (event: MouseEvent) => {
+    const onMove = (event: PointerEvent) => {
       pointerX = event.clientX
       pointerY = event.clientY
       update()
@@ -769,16 +768,18 @@ export default function Playlist() {
     const onUp = () => {
       stopScroll()
       setSelectionBox(null)
-      document.removeEventListener('mousemove', onMove)
-      document.removeEventListener('mouseup', onUp)
+      document.removeEventListener('pointermove', onMove)
+      document.removeEventListener('pointerup', onUp)
+      document.removeEventListener('pointercancel', onUp)
       gestureCleanup.current = null
     }
     gestureCleanup.current = onUp
-    document.addEventListener('mousemove', onMove)
-    document.addEventListener('mouseup', onUp)
+    document.addEventListener('pointermove', onMove)
+    document.addEventListener('pointerup', onUp)
+    document.addEventListener('pointercancel', onUp)
   }, [tool, selectedClips, getState, barWidth, rowHeight])
 
-  const handleClipMouseDown = useCallback((clip: Clip, e: ReactMouseEvent<HTMLDivElement>) => {
+  const handleClipMouseDown = useCallback((clip: Clip, e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
     if (handleSelectedClipMouseDown(clip, e)) return
     e.stopPropagation()
@@ -814,7 +815,7 @@ export default function Playlist() {
       })
     }
 
-    const onMove = (me: MouseEvent) => {
+    const onMove = (me: PointerEvent) => {
       pointerX = me.clientX
       pointerY = me.clientY
       applyMove(pointerX, pointerY)
@@ -828,8 +829,9 @@ export default function Playlist() {
 
     const onUp = () => {
       stopAutoScroll()
-      document.removeEventListener('mousemove', onMove)
-      document.removeEventListener('mouseup', onUp)
+      document.removeEventListener('pointermove', onMove)
+      document.removeEventListener('pointerup', onUp)
+      document.removeEventListener('pointercancel', onUp)
       if (!moved) {
         setCopiedLength(clip.lengthBars)
         if (clip.patternId != null) {
@@ -839,12 +841,13 @@ export default function Playlist() {
       }
     }
 
-    document.addEventListener('mousemove', onMove)
-    document.addEventListener('mouseup', onUp)
+    document.addEventListener('pointermove', onMove)
+    document.addEventListener('pointerup', onUp)
+    document.addEventListener('pointercancel', onUp)
   }, [getState, snapBars, barWidth, rowHeight, handleSelectedClipMouseDown])
 
   const handleAudioClipMouseDown = useCallback(
-    (clip: AudioClip, e: ReactMouseEvent<HTMLDivElement>) => {
+    (clip: AudioClip, e: ReactPointerEvent<HTMLDivElement>) => {
       if (e.button !== 0) return
       if (handleSelectedClipMouseDown(clip, e)) return
       e.stopPropagation()
@@ -879,7 +882,7 @@ export default function Playlist() {
         })
       }
 
-      const onMove = (me: MouseEvent) => {
+      const onMove = (me: PointerEvent) => {
         pointerX = me.clientX
         pointerY = me.clientY
         applyMove(pointerX, pointerY)
@@ -893,12 +896,14 @@ export default function Playlist() {
 
       const onUp = () => {
         stopAutoScroll()
-        document.removeEventListener('mousemove', onMove)
-        document.removeEventListener('mouseup', onUp)
+        document.removeEventListener('pointermove', onMove)
+        document.removeEventListener('pointerup', onUp)
+        document.removeEventListener('pointercancel', onUp)
       }
 
-      document.addEventListener('mousemove', onMove)
-      document.addEventListener('mouseup', onUp)
+      document.addEventListener('pointermove', onMove)
+      document.addEventListener('pointerup', onUp)
+      document.addEventListener('pointercancel', onUp)
     },
     [getState, snapBars, barWidth, rowHeight, handleSelectedClipMouseDown],
   )
@@ -909,26 +914,28 @@ export default function Playlist() {
     }
   }, [])
 
-  const handleTrackResize = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
+  const handleTrackResize = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     e.preventDefault()
     e.stopPropagation()
     const startY = e.clientY
     const startHeight = rowHeight
-    const onMove = (event: MouseEvent) => {
+    const onMove = (event: PointerEvent) => {
       const next = Math.max(28, Math.min(160, startHeight + event.clientY - startY))
       setRowHeight(next)
       localStorage.setItem('daw-ai:track-height', String(next))
     }
     const onUp = () => {
-      document.removeEventListener('mousemove', onMove)
-      document.removeEventListener('mouseup', onUp)
+      document.removeEventListener('pointermove', onMove)
+      document.removeEventListener('pointerup', onUp)
+      document.removeEventListener('pointercancel', onUp)
     }
-    document.addEventListener('mousemove', onMove)
-    document.addEventListener('mouseup', onUp)
+    document.addEventListener('pointermove', onMove)
+    document.addEventListener('pointerup', onUp)
+    document.addEventListener('pointercancel', onUp)
   }, [rowHeight])
 
   const handleClipResize = useCallback(
-    (clip: Clip, edge: 'left' | 'right', e: ReactMouseEvent<HTMLDivElement>) => {
+    (clip: Clip, edge: 'left' | 'right', e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
     if (tool === 'select' && handleSelectedClipMouseDown(clip, e)) return
     e.stopPropagation()
@@ -964,7 +971,7 @@ export default function Playlist() {
       })
     }
 
-    const onMove = (me: MouseEvent) => {
+    const onMove = (me: PointerEvent) => {
       pointerX = me.clientX
       applyResize(pointerX)
     }
@@ -977,12 +984,14 @@ export default function Playlist() {
 
     const onUp = () => {
       stopAutoScroll()
-      document.removeEventListener('mousemove', onMove)
-      document.removeEventListener('mouseup', onUp)
+      document.removeEventListener('pointermove', onMove)
+      document.removeEventListener('pointerup', onUp)
+      document.removeEventListener('pointercancel', onUp)
     }
 
-    document.addEventListener('mousemove', onMove)
-    document.addEventListener('mouseup', onUp)
+    document.addEventListener('pointermove', onMove)
+    document.addEventListener('pointerup', onUp)
+    document.addEventListener('pointercancel', onUp)
   }, [getState, snapBars, snapUnit, barWidth, tool, handleSelectedClipMouseDown])
 
   const handleAddTrack = useCallback(() => {
@@ -1014,17 +1023,19 @@ export default function Playlist() {
     getState().setState({ playStart: step, patternMode: false })
   }, [getState, barWidth, snapBars])
 
-  const handleTimelineDown = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
+  const handleTimelineDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
     e.preventDefault()
     seekFromClientX(e.clientX, e.altKey)
-    const onMove = (me: MouseEvent) => seekFromClientX(me.clientX, me.altKey)
+    const onMove = (me: PointerEvent) => seekFromClientX(me.clientX, me.altKey)
     const onUp = () => {
-      document.removeEventListener('mousemove', onMove)
-      document.removeEventListener('mouseup', onUp)
+      document.removeEventListener('pointermove', onMove)
+      document.removeEventListener('pointerup', onUp)
+      document.removeEventListener('pointercancel', onUp)
     }
-    document.addEventListener('mousemove', onMove)
-    document.addEventListener('mouseup', onUp)
+    document.addEventListener('pointermove', onMove)
+    document.addEventListener('pointerup', onUp)
+    document.addEventListener('pointercancel', onUp)
   }, [seekFromClientX])
 
   const getClipStyle = (clip: Clip | AudioClip) => ({
@@ -1057,7 +1068,7 @@ export default function Playlist() {
     <Container
       tabIndex={0}
       aria-label="Playlist"
-      onMouseDownCapture={(event) => {
+      onPointerDownCapture={(event) => {
         if (!(event.target as HTMLElement).closest('button, input, select, textarea')) event.currentTarget.focus({ preventScroll: true })
       }}
       onKeyDown={(event) => {
@@ -1082,13 +1093,21 @@ export default function Playlist() {
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: '2px 8px', background: theme.surface, borderBottom: `1px solid ${theme.panelBorder}`, flexShrink: 0 }}>
-        <ModeBtn $active={tool === 'draw'} aria-pressed={tool === 'draw'} onClick={() => setTool('draw')} title="Рисование клипов">
+      <div data-editor-tools style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: '2px 8px', background: theme.surface, borderBottom: `1px solid ${theme.panelBorder}`, flexShrink: 0 }}>
+        <ModeBtn $active={tool === 'draw' && !erasing} aria-pressed={tool === 'draw' && !erasing} onClick={() => { setErasing(false); setTool('draw') }} title="Рисование клипов">
           Draw
         </ModeBtn>
-        <ModeBtn $active={tool === 'select'} aria-pressed={tool === 'select'} onClick={() => setTool('select')} title="Выделение рамкой. Shift — добавить к выделению. Delete — удалить. Escape — снять выделение.">
+        {mobile ? <>
+          <ModeBtn $active={erasing} aria-pressed={erasing} onClick={() => setErasing((value) => !value)}>Erase</ModeBtn>
+          <ModeBtn $active={false} disabled={isImporting} onClick={() => audioInput.current?.click()}>Import audio</ModeBtn>
+          <input ref={audioInput} type="file" hidden multiple accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" onChange={(event) => {
+            const files = Array.from(event.currentTarget.files ?? []).filter(isAudioFile)
+            event.currentTarget.value = ''
+            void importAudio(files, Math.floor(getState().playStart / 16), 0)
+          }} />
+        </> : <ModeBtn $active={tool === 'select'} aria-pressed={tool === 'select'} onClick={() => setTool('select')} title="Выделение рамкой. Shift — добавить к выделению. Delete — удалить. Escape — снять выделение.">
           ▧ Select
-        </ModeBtn>
+        </ModeBtn>}
         {selectedClips.size > 0 && <span style={{ color: theme.textBright, fontSize: fontSize.xs }}>Selected: {selectedClips.size}</span>}
         <ModeBtn
           $active={!patternMode}
@@ -1184,7 +1203,7 @@ export default function Playlist() {
                   >
                     {ch.mute ? 'OFF' : 'ON'}
                   </TrackToggleBtn>
-                  <div title="Потяни, чтобы изменить высоту дорожки" onMouseDown={handleTrackResize} style={{ position: 'absolute', left: 0, right: 0, bottom: -2, height: 5, cursor: 'ns-resize', zIndex: 2 }} />
+                  <div title="Потяни, чтобы изменить высоту дорожки" onPointerDown={handleTrackResize} style={{ position: 'absolute', left: 0, right: 0, bottom: -2, height: 5, cursor: 'ns-resize', zIndex: 2 }} />
                 </TrackLabel>
               ))}
             </div>
@@ -1193,7 +1212,7 @@ export default function Playlist() {
 
         <ScrollRight ref={scrollRef} onScroll={handleTimelineScroll}>
           <div ref={timelineRef} style={{ width: totalBars * barWidth, minWidth: '100%', position: 'relative', ['--playlist-bar-width' as string]: `${barWidth}px` }}>
-            <Ruler data-playlist-ruler onMouseDown={handleTimelineDown}>
+            <Ruler data-playlist-ruler onPointerDown={handleTimelineDown}>
               {Array.from({ length: totalBars }, (_, i) => (
                 <BarMarker key={i} $beat={i % 4 === 0}>
                   <span style={{ position: 'relative', zIndex: 1 }}>{i % 4 === 0 ? i + 1 : ''}</span>
@@ -1221,17 +1240,17 @@ export default function Playlist() {
             <Skimmer
               data-playlist-playhead
               style={{ left: playheadBar * barWidth }}
-              onMouseDown={handleTimelineDown}
+              onPointerDown={handleTimelineDown}
             />
 
-            <TracksContainer ref={tracksRef} onMouseDown={handleSelectionBox} style={{ ['--track-row-height' as string]: `${rowHeight}px`, cursor: tool === 'select' ? 'crosshair' : undefined }}>
+            <TracksContainer ref={tracksRef} onPointerDown={handleSelectionBox} style={{ ['--track-row-height' as string]: `${rowHeight}px`, cursor: tool === 'select' ? 'crosshair' : undefined }}>
               {channels.map((ch, trackIdx) => (
                 <TrackRow key={ch.id} $muted={ch.mute} $height={rowHeight}>
                   {Array.from({ length: totalBars }, (_, bar) => (
                     <BarCell
                       key={bar}
                       onClick={(event) => {
-                        if (tool !== 'draw') return
+                        if (tool !== 'draw' || erasing) return
                         const rect = timelineRef.current?.getBoundingClientRect()
                         if (rect) handlePlaceClip(trackIdx, Math.max(0, snapBars((event.clientX - rect.left) / barWidth)))
                       }}
@@ -1248,10 +1267,11 @@ export default function Playlist() {
                     .map((clip) => (
                       <ClipBlock
                         key={clip.id}
-                        style={getClipStyle(clip)}
+                        style={{ ...getClipStyle(clip), touchAction: mobile && !erasing ? 'none' : undefined }}
                         $color={getClipColor(clip)}
                         title="ЛКМ — скопировать длину и перейти к клипу. Перетащи, чтобы переместить. ПКМ — удалить."
-                        onMouseDown={(e) => handleClipMouseDown(clip, e)}
+                        onPointerDown={(e) => { if (!erasing) handleClipMouseDown(clip, e) }}
+                        onClick={erasing ? () => handleRemoveClip(clip.id) : undefined}
                         onContextMenu={(e) => {
                           e.preventDefault()
                           e.stopPropagation()
@@ -1292,11 +1312,11 @@ export default function Playlist() {
                             left: 0,
                             top: 0,
                             bottom: 0,
-                            width: 6,
+                            width: mobile ? 14 : 6,
                             cursor: 'ew-resize',
                             zIndex: 3,
                           }}
-                          onMouseDown={(e) => handleClipResize(clip, 'left', e)}
+                          onPointerDown={(e) => { if (!erasing) handleClipResize(clip, 'left', e) }}
                         />
                         <div
                           title="Потяни, чтобы изменить длину"
@@ -1305,11 +1325,11 @@ export default function Playlist() {
                             right: 0,
                             top: 0,
                             bottom: 0,
-                            width: 6,
+                            width: mobile ? 14 : 6,
                             cursor: 'ew-resize',
                             zIndex: 3,
                           }}
-                          onMouseDown={(e) => handleClipResize(clip, 'right', e)}
+                          onPointerDown={(e) => { if (!erasing) handleClipResize(clip, 'right', e) }}
                         />
                       </ClipBlock>
                     ))}
@@ -1321,10 +1341,11 @@ export default function Playlist() {
                       return (
                         <ClipBlock
                           key={clip.id}
-                          style={getClipStyle(clip)}
+                          style={{ ...getClipStyle(clip), touchAction: mobile && !erasing ? 'none' : undefined }}
                           $color={clip.color}
                           title={`${clip.name} — перетащи, чтобы переместить. ПКМ — удалить.`}
-                          onMouseDown={(e) => handleAudioClipMouseDown(clip, e)}
+                          onPointerDown={(e) => { if (!erasing) handleAudioClipMouseDown(clip, e) }}
+                          onClick={erasing ? () => handleRemoveAudioClip(clip.id) : undefined}
                           onContextMenu={(e) => {
                             e.preventDefault()
                             e.stopPropagation()

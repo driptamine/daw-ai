@@ -2,7 +2,7 @@ import { styled } from '@linaria/react'
 import { useStore } from '../../store/useStore'
 import { getChannelLevel, getMasterLevel, getReturnLevel, resumeAudio, setMasterVolume, stopAllAudio } from '../../audio/engine'
 import { useEffect, useRef, useState, useCallback } from 'react'
-import type { MouseEvent as ReactMouseEvent } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { Channel, ReturnTrack } from '../../store/types'
 
 const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value))
@@ -286,18 +286,19 @@ function Knob({ value, onChange, max = 100, defaultValue = 0, letter, color = '#
   value: number; onChange?: (value: number) => void; max?: number; defaultValue?: number; letter?: string; color?: string; title: string; disabled?: boolean
 }) {
   const angle = -135 + clamp(value / max, 0, 1) * 270
-  const startDrag = (event: ReactMouseEvent<HTMLDivElement>) => {
+  const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (disabled || !onChange || event.button !== 0) return
     event.preventDefault()
     event.stopPropagation()
     const startY = event.clientY
-    const onMove = (move: MouseEvent) => onChange(clamp(Math.round(value + (startY - move.clientY) * max / 110), 0, max))
-    const onUp = () => { document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp) }
-    document.addEventListener('mousemove', onMove)
-    document.addEventListener('mouseup', onUp)
+    const onMove = (move: PointerEvent) => onChange(clamp(Math.round(value + (startY - move.clientY) * max / 110), 0, max))
+    const onUp = () => { document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', onUp); document.removeEventListener('pointercancel', onUp) }
+    document.addEventListener('pointermove', onMove)
+    document.addEventListener('pointerup', onUp)
+    document.addEventListener('pointercancel', onUp)
   }
   return <KnobRoot role="slider" tabIndex={disabled ? -1 : 0} aria-label={title} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value} aria-disabled={disabled} title={title}
-    style={{ opacity: disabled ? 0.4 : 1, cursor: disabled ? 'default' : undefined }} onMouseDown={startDrag}
+    style={{ opacity: disabled ? 0.4 : 1, cursor: disabled ? 'default' : undefined }} onPointerDown={startDrag}
     onDoubleClick={() => onChange?.(defaultValue)} onKeyDown={(event) => { if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); onChange?.(clamp(value + (event.key === 'ArrowUp' ? 1 : -1), 0, max)) } }}>
     <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true">
       <path d="M 9 30 A 15 15 0 1 1 29 30" fill="none" stroke={disabled ? '#74746c' : color} strokeWidth="2.4" />
@@ -308,19 +309,20 @@ function Knob({ value, onChange, max = 100, defaultValue = 0, letter, color = '#
 }
 
 function Fader({ value, onChange }: { value: number; onChange: (value: number) => void }) {
-  const startDrag = (event: ReactMouseEvent<HTMLDivElement>) => {
+  const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
     event.preventDefault()
     const rect = event.currentTarget.getBoundingClientRect()
     const apply = (y: number) => onChange(clamp(Math.round((1 - (y - rect.top) / rect.height) * 100), 0, 100))
     apply(event.clientY)
-    const onMove = (move: MouseEvent) => apply(move.clientY)
-    const onUp = () => { document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp) }
-    document.addEventListener('mousemove', onMove)
-    document.addEventListener('mouseup', onUp)
+    const onMove = (move: PointerEvent) => apply(move.clientY)
+    const onUp = () => { document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerup', onUp); document.removeEventListener('pointercancel', onUp) }
+    document.addEventListener('pointermove', onMove)
+    document.addEventListener('pointerup', onUp)
+    document.addEventListener('pointercancel', onUp)
   }
   return <FaderSlot role="slider" tabIndex={0} aria-label="Volume" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} title={formatDb(value)}
-    onMouseDown={startDrag} onDoubleClick={() => onChange(100)} onKeyDown={(event) => { if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); onChange(clamp(value + (event.key === 'ArrowUp' ? 1 : -1), 0, 100)) } }}>
+    onPointerDown={startDrag} onDoubleClick={() => onChange(100)} onKeyDown={(event) => { if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); onChange(clamp(value + (event.key === 'ArrowUp' ? 1 : -1), 0, 100)) } }}>
     <FaderCap $value={value} />
   </FaderSlot>
 }

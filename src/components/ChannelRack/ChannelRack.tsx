@@ -4,6 +4,7 @@ import { useStore } from '../../store/useStore'
 import { playChannel } from '../../audio/engine'
 import SoundSelect from '../SoundSelect/SoundSelect'
 import { useEffect, useState, useCallback } from 'react'
+import { MOBILE_QUERY } from '../../styles/mobile'
 
 const Container = styled.div`
   background: ${theme.panelBg};
@@ -11,6 +12,10 @@ const Container = styled.div`
   flex-direction: column;
   flex: 1;
   overflow: hidden;
+
+  @media ${MOBILE_QUERY} {
+    overflow: auto;
+  }
 `
 
 const StepNumbers = styled.div`
@@ -20,6 +25,7 @@ const StepNumbers = styled.div`
   background: ${theme.surface};
   border-bottom: 1px solid ${theme.panelBorder};
   padding-left: 48px;
+  @media ${MOBILE_QUERY} { width: max-content; position: sticky; top: 0; z-index: 2; padding-left: 52px; }
 `
 
 const StepNum = styled.div<{ $beat: boolean; $current: boolean }>`
@@ -37,6 +43,7 @@ const ScrollArea = styled.div`
   overflow-y: auto;
   overflow-x: hidden;
   flex: 1;
+  @media ${MOBILE_QUERY} { flex: none; width: max-content; overflow: visible; }
 `
 
 const Row = styled.div<{ $even: boolean }>`
@@ -46,6 +53,7 @@ const Row = styled.div<{ $even: boolean }>`
   border-bottom: 1px solid ${theme.panelBorder};
   background: ${({ $even }) => ($even ? theme.panelBg : theme.surface)};
   position: relative;
+  @media ${MOBILE_QUERY} { height: 44px; }
 
   &:hover {
     background: #252525;
@@ -78,6 +86,7 @@ const Steps = styled.div`
 const Step = styled.div<{ $active: boolean; $color: string; $muted: boolean }>`
   width: 24px;
   height: 24px;
+  @media ${MOBILE_QUERY} { height: 36px; touch-action: manipulation; }
   border-radius: 3px;
   background: ${({ $active, $color }) => ($active ? $color : '#2a2a2a')};
   cursor: pointer;
