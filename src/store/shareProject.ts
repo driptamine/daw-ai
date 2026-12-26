@@ -13,10 +13,18 @@ async function api(path: string, init?: RequestInit) {
 }
 
 export async function signIn(login: string, password: string): Promise<string> {
-  const session = await api('/users/signin', {
+  return signInWith('/users/signin', { email_or_username: login, password })
+}
+
+export async function signInWithGoogle(credential: string): Promise<string> {
+  return signInWith('/users/token', { id_token: credential })
+}
+
+async function signInWith(path: string, credentials: Record<string, string>): Promise<string> {
+  const session = await api(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email_or_username: login, password }),
+    body: JSON.stringify(credentials),
   }) as { access?: string }
   if (!session.access) throw new Error('Could not sign in to LitLoop.')
   return session.access
