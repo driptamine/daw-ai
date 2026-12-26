@@ -13,6 +13,7 @@ import { redo, undo, useStore } from './store/useStore'
 import { useTransport } from './hooks/useTransport'
 import { resumeAudio } from './audio/engine'
 import { theme } from './styles/theme'
+import { openSharedProject } from './store/shareProject'
 
 const AppContainer = styled.div`
   display: flex;
@@ -35,12 +36,40 @@ const ContentArea = styled.div`
   overflow: hidden;
 `
 
+const ProjectMessage = styled.div`
+  display: grid;
+  place-items: center;
+  height: 100vh;
+  background: ${theme.bg};
+  color: #eee;
+  font: 16px sans-serif;
+`
+
+const projectId = /^\/project\/([1-9][0-9]*)\/?$/.exec(window.location.pathname)?.[1]
+
 function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true)
-  const { getState, subscribe } = useStore()
+  const [projectStatus, setProjectStatus] = useState(projectId ? 'loading' : 'ready')
+  const { getState, setState, subscribe } = useStore()
   const [, forceUpdate] = useState(0)
 
   useTransport()
+
+  useEffect(() => {
+    if (!projectId) return
+    const controller = new AbortController()
+    openSharedProject(projectId, controller.signal)
+      .then(({ title, patch }) => {
+        if (controller.signal.aborted) return
+        setState(patch)
+        if (title) document.title = `${title} · DAW`
+        setProjectStatus('ready')
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setProjectStatus('error')
+      })
+    return () => controller.abort()
+  }, [setState])
 
   useEffect(() => {
     return subscribe(() => forceUpdate((n) => n + 1))
@@ -96,6 +125,9 @@ function App() {
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
+
+  if (projectStatus === 'loading') return <ProjectMessage>Loading project…</ProjectMessage>
+  if (projectStatus === 'error') return <ProjectMessage>Could not load this project.</ProjectMessage>
 
   return (
     <AppContainer>

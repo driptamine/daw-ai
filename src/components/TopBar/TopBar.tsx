@@ -7,6 +7,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import type { ChangeEvent as ReactChangeEvent } from 'react'
 import type { StoreState } from '../../store/types'
 import FileMenu from './FileMenu'
+import ShareProject from './ShareProject'
 import { SOUND_WINDOWS } from '../../store/instruments'
 
 const Bar = styled.div`
@@ -319,6 +320,7 @@ export default function TopBar() {
   const handleSave = useCallback(() => {
     exportProject(getState())
   }, [getState])
+  const [sharingProject, setSharingProject] = useState(false)
 
   const handleLoad = useCallback(() => {
     fileRef.current?.click()
@@ -455,6 +457,8 @@ export default function TopBar() {
         <RightSection>
           <TimingIndicator />
           <Button title="Save project" onClick={handleSave}>SAVE</Button>
+          <Button title="Save project and get a share link" onClick={() => setSharingProject(true)}>SHARE</Button>
+          {sharingProject && <ShareProject getState={getState} onClose={() => setSharingProject(false)} />}
           <Button title="Load project" onClick={handleLoad}>LOAD</Button>
           <input
             ref={fileRef}

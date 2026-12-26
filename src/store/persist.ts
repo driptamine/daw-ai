@@ -1,6 +1,7 @@
 import type { AppState, StoreState } from './types'
 
 const STORAGE_KEY = 'daw-ai:project:v1'
+const isSharedProject = () => /^\/project\//.test(window.location.pathname)
 
 export const PERSIST_KEYS = [
   'bpm',
@@ -21,6 +22,7 @@ export const PERSIST_KEYS = [
 type PersistKey = (typeof PERSIST_KEYS)[number]
 
 export function loadPersisted(): Record<string, unknown> | null {
+  if (isSharedProject()) return null
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     if (!raw) return null
@@ -34,6 +36,7 @@ export function loadPersisted(): Record<string, unknown> | null {
 let persistTimer: ReturnType<typeof setTimeout> | null = null
 
 export function schedulePersist(state: StoreState): void {
+  if (isSharedProject()) return
   if (persistTimer) clearTimeout(persistTimer)
   persistTimer = setTimeout(() => {
     try {
@@ -47,14 +50,14 @@ export function schedulePersist(state: StoreState): void {
   }, 300)
 }
 
-function serialize(state: StoreState): Record<string, unknown> {
+export function serializeProject(state: StoreState): Record<string, unknown> {
   const data: Record<string, unknown> = { version: 1 }
   for (const key of PERSIST_KEYS) data[key] = state[key]
   return data
 }
 
 export function exportProject(state: StoreState): void {
-  const data = serialize(state)
+  const data = serializeProject(state)
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -68,13 +71,21 @@ export function exportProject(state: StoreState): void {
 
 export function importProject(file: File): Promise<Partial<AppState>> {
   return file.text().then((text) => {
-    const data = JSON.parse(text) as Record<string, unknown>
-    const patch: Record<string, unknown> = {}
-    for (const key of PERSIST_KEYS) {
-      if (data[key] !== undefined) patch[key] = data[key]
-    }
-    return patch as Partial<AppState>
+    return projectPatch(JSON.parse(text))
   })
+}
+
+export function projectPatch(data: unknown): Partial<AppState> {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('Invalid project data')
+  }
+  const values = data as Record<string, unknown>
+  const patch: Record<string, unknown> = {}
+  for (const key of PERSIST_KEYS) {
+    if (values[key] !== undefined) patch[key] = values[key]
+  }
+  if (!Object.keys(patch).length) throw new Error('Project is empty')
+  return patch as Partial<AppState>
 }
 
 export type { PersistKey }

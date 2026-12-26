@@ -48,9 +48,23 @@ jobs:
           retention-days: 1
 
   deploy:
-    name: Deploy to Netlify
+    name: Deploy to ${{ matrix.site }}
     needs: build
     if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - site: daw-ai.netlify.app
+            token_secret: NETLIFY_AUTH_TOKEN
+            site_secret: NETLIFY_SITE_ID
+          - site: trackdite.netlify.app
+            token_secret: TRACKDITE_NETLIFY_AUTH_TOKEN
+            site_secret: TRACKDITE_NETLIFY_SITE_ID
+    env:
+      NETLIFY_AUTH_TOKEN: ${{ secrets[matrix.token_secret] }}
+      NETLIFY_SITE_ID: ${{ secrets[matrix.site_secret] }}
+      NETLIFY_EXPECTED_URL: https://${{ matrix.site }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -68,23 +82,17 @@ jobs:
           name: dist
           path: dist
 
-      # Requires repository secrets:
-      #   NETLIFY_AUTH_TOKEN - personal access token from Netlify
-      #   NETLIFY_SITE_ID    - site ID from Netlify (Site configuration -> General -> Site ID)
       - name: Validate Netlify credentials
-        env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
         run: |
           set -euo pipefail
 
           if [ -z "${NETLIFY_AUTH_TOKEN:-}" ]; then
-            echo "::error::Secret NETLIFY_AUTH_TOKEN is not set. Add it in Settings -> Secrets and variables -> Actions."
+            echo "::error::The Netlify token secret for this site is not set. Add it in Settings -> Secrets and variables -> Actions."
             exit 1
           fi
 
           if [ -z "${NETLIFY_SITE_ID:-}" ]; then
-            echo "::error::Secret NETLIFY_SITE_ID is not set. Add it in Settings -> Secrets and variables -> Actions."
+            echo "::error::The Netlify site ID secret for this site is not set. Add it in Settings -> Secrets and variables -> Actions."
             exit 1
           fi
 
@@ -97,12 +105,12 @@ jobs:
             exit 1
           fi
 
-          site_status=$(curl -s -o /dev/null -w '%{http_code}' \
+          site_url=$(curl --fail --silent --show-error \
             -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" \
-            "https://api.netlify.com/api/v1/sites/$NETLIFY_SITE_ID")
+            "https://api.netlify.com/api/v1/sites/$NETLIFY_SITE_ID" | jq -r '.ssl_url')
 
-          if [ "$site_status" != "200" ]; then
-            echo "::error::Netlify site is not accessible with this token (HTTP $site_status). Check NETLIFY_SITE_ID: Site configuration -> General -> Site ID."
+          if [ "$site_url" != "$NETLIFY_EXPECTED_URL" ]; then
+            echo "::error::The configured Netlify site does not match $NETLIFY_EXPECTED_URL."
             exit 1
           fi
 
@@ -120,6 +128,3 @@ jobs:
           enable-commit-status: false
           enable-github-deployment: false
           fails-without-credentials: true
-        env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}

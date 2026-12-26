@@ -1,0 +1,80 @@
+import { loadAudioFile, saveAudioFile } from '../audio/assets'
+import { projectPatch, serializeProject } from './persist'
+import type { StoreState } from './types'
+
+async function api(path: string, init?: RequestInit) {
+  const response = await fetch(`/api${path}`, init)
+  if (!response.ok) {
+    if (response.status === 404) throw new Error('Project service or project not found.')
+    const body = await response.json().catch(() => null) as { error?: string } | null
+    throw new Error(body?.error || `Request failed (${response.status}).`)
+  }
+  return response.json()
+}
+
+export async function signIn(login: string, password: string): Promise<string> {
+  const session = await api('/users/signin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email_or_username: login, password }),
+  }) as { access?: string }
+  if (!session.access) throw new Error('Could not sign in to LitLoop.')
+  return session.access
+}
+
+function asDataURL(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(blob)
+  })
+}
+
+export async function publishProject(state: StoreState, title: string, token: string) {
+  const data = serializeProject(state)
+  const audioAssets: Record<string, string> = Object.create(null)
+  let audioBytes = 0
+  for (const clip of state.audioClips) {
+    if (audioAssets[clip.assetId]) continue
+    const blob = await loadAudioFile(clip.assetId)
+    if (!blob) throw new Error(`Missing audio file: ${clip.name}`)
+    audioBytes += blob.size
+    if (audioBytes >= 3 * 1024 * 1024) throw new Error('Audio files exceed the project size limit.')
+    audioAssets[clip.assetId] = await asDataURL(blob)
+  }
+  const body = JSON.stringify({ title, data: { ...data, audioAssets } })
+  if (new Blob([body]).size > 4 * 1024 * 1024) throw new Error('Project exceeds the 4 MB limit.')
+  const project = await api('/project', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body,
+  }) as { id?: number }
+  if (!Number.isSafeInteger(project.id) || Number(project.id) < 1) throw new Error('Invalid project link.')
+  return new URL(`/project/${project.id}`, window.location.origin).href
+}
+
+export async function openSharedProject(id: string, signal: AbortSignal) {
+  const project = await api(`/project/${id}`, { signal }) as { title?: string; data?: unknown }
+  const patch = projectPatch(project.data)
+  const { audioAssets } = project.data as { audioAssets?: Record<string, unknown> }
+  const restored = new Map<string, string>()
+  // Use new local IDs so a shared project cannot overwrite another project's audio.
+  const audioClips = []
+  for (const clip of patch.audioClips ?? []) {
+    signal.throwIfAborted()
+    let localId = restored.get(clip.assetId)
+    if (!localId) {
+      const value = audioAssets?.[clip.assetId]
+      if (typeof value !== 'string' || !/^data:[^,]*;base64,/.test(value)) {
+        throw new Error(`Missing shared audio file: ${clip.name}`)
+      }
+      const blob = await fetch(value, { signal }).then((response) => response.blob())
+      localId = crypto.randomUUID()
+      await saveAudioFile(localId, new File([blob], clip.name, { type: blob.type }))
+      restored.set(clip.assetId, localId)
+    }
+    audioClips.push({ ...clip, assetId: localId })
+  }
+  return { title: project.title, patch: { ...patch, audioClips } }
+}
