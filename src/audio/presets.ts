@@ -1,4 +1,6 @@
 import { SAMPLED_PRESETS } from './soundfonts'
+import { drumVoices } from './drumVoices'
+import { OPENDAW_PRESETS } from './openDAWSounds'
 
 export type PresetFn = (
   ctx: AudioContext,
@@ -277,7 +279,7 @@ const fx: PresetFn = (ctx, out, t, freq, dur, vel) => {
   osc.stop(t + d + 0.05)
 }
 
-export const SOUND_PRESETS: Record<string, SoundPreset> = {
+const BUILTIN_PRESETS: Record<string, SoundPreset> = {
   kick: { label: 'Kick', fn: kick, previewMidi: 36, drum: true },
   snare: { label: 'Snare', fn: snare, previewMidi: 36, drum: true },
   hihatClosed: {
@@ -302,12 +304,16 @@ export const SOUND_PRESETS: Record<string, SoundPreset> = {
   fx: { label: 'FX Riser', fn: fx, previewMidi: 48 },
 }
 
-const BUILTIN_OPTIONS = Object.entries(SOUND_PRESETS).map(
-  ([id, preset]) => ({ id, label: preset.label }),
-)
+const DRUM_PRESETS = drumVoices(noiseSource)
+export const SOUND_PRESETS: Record<string, SoundPreset> = { ...BUILTIN_PRESETS, ...DRUM_PRESETS }
+
+const presetOptions = (presets: Record<string, SoundPreset>) =>
+  Object.entries(presets).map(([id, preset]) => ({ id, label: preset.label }))
 
 export const PRESET_GROUPS = [
-  { label: 'Built-in synths & drums', options: BUILTIN_OPTIONS },
+  { label: 'Drums & 808', options: presetOptions(DRUM_PRESETS) },
+  { label: 'openDAW · Sampled synths', options: Object.entries(OPENDAW_PRESETS).map(([id, preset]) => ({ id, label: preset.label })) },
+  { label: 'Built-in synths & drums', options: presetOptions(BUILTIN_PRESETS) },
   { label: 'FluidR3 · General MIDI', options: SAMPLED_PRESETS.filter((preset) => preset.bank === 'FluidR3_GM') },
   { label: 'MusyngKite · General MIDI', options: SAMPLED_PRESETS.filter((preset) => preset.bank === 'MusyngKite') },
 ]

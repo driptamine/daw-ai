@@ -1,5 +1,6 @@
 import { SOUND_PRESETS, midiToFreq } from './presets'
 import { SAMPLED_PRESET_MAP } from './soundfonts'
+import { isOpenDAWPreset, OPENDAW_PRESETS } from './openDAWSounds'
 import { cancelSampledPreview, pinSampledInstruments, playSampledInstrument, prepareSampledInstrument, stopSampledInstruments } from './sampledInstruments'
 import type { AppState } from '../store/types'
 
@@ -402,7 +403,7 @@ export function playNote(
   if (context.state === 'suspended') context.resume()
   const out = channelId != null ? getChannelStrip(context, channelId).input : (master as GainNode)
   if (when === undefined) cancelSampledPreview()
-  if (SAMPLED_PRESET_MAP.has(presetId)) {
+  if (SAMPLED_PRESET_MAP.has(presetId) || isOpenDAWPreset(presetId)) {
     playSampledInstrument(presetId, context, out, midi, duration, clamp01(velocity), when)
     return
   }
@@ -413,7 +414,7 @@ export function playNote(
 }
 
 export async function prepareSound(presetId: string, channelId?: number): Promise<void> {
-  if (!SAMPLED_PRESET_MAP.has(presetId)) return
+  if (!SAMPLED_PRESET_MAP.has(presetId) && !isOpenDAWPreset(presetId)) return
   const context = getContext()
   const out = channelId != null ? getChannelStrip(context, channelId).input : (master as GainNode)
   await prepareSampledInstrument(presetId, context, out)
@@ -447,6 +448,6 @@ export function playChannel(
   channelId?: number,
 ): void {
   const preset = SOUND_PRESETS[presetId] || SOUND_PRESETS.synth
-  const midi = preset.previewMidi ?? 60
+  const midi = isOpenDAWPreset(presetId) ? OPENDAW_PRESETS[presetId].previewMidi : preset.previewMidi
   playNote(presetId, midi, preset.drum ? 0.3 : 0.5, velocity, when, channelId)
 }
