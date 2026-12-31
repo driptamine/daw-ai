@@ -64,7 +64,7 @@ jobs:
     env:
       NETLIFY_AUTH_TOKEN: ${{ secrets[matrix.token_secret] }}
       NETLIFY_SITE_ID: ${{ secrets[matrix.site_secret] }}
-      NETLIFY_EXPECTED_URL: https://${{ matrix.site }}
+      NETLIFY_EXPECTED_HOST: ${{ matrix.site }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -105,12 +105,12 @@ jobs:
             exit 1
           fi
 
-          site_url=$(curl --fail --silent --show-error \
+          site_name=$(curl --fail --silent --show-error \
             -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" \
-            "https://api.netlify.com/api/v1/sites/$NETLIFY_SITE_ID" | jq -r '.ssl_url')
+            "https://api.netlify.com/api/v1/sites/$NETLIFY_SITE_ID" | jq -er '.name')
 
-          if [ "$site_url" != "$NETLIFY_EXPECTED_URL" ]; then
-            echo "::error::The configured Netlify site does not match $NETLIFY_EXPECTED_URL."
+          if [ "${site_name}.netlify.app" != "$NETLIFY_EXPECTED_HOST" ]; then
+            echo "::error::The configured Netlify site does not match $NETLIFY_EXPECTED_HOST."
             exit 1
           fi
 
