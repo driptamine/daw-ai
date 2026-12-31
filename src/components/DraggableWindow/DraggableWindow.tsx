@@ -137,7 +137,8 @@ export default function DraggableWindow({ id, title, actions, children, onActiva
     document.body.style.userSelect = 'none'
 
     const onMove = (me: MouseEvent) => {
-      const left = fromLeft ? Math.max(0, Math.min(startLeft + startW - 120, startLeft + me.clientX - startX)) : startLeft
+      const minimumLeft = id === 'pianoRoll' ? -(el.parentElement?.getBoundingClientRect().left ?? 0) : 0
+      const left = fromLeft ? Math.max(minimumLeft, Math.min(startLeft + startW - 120, startLeft + me.clientX - startX)) : startLeft
       const top = fromTop ? Math.max(0, Math.min(startTop + startH - 80, startTop + me.clientY - startY)) : startTop
       const width = fromLeft ? startLeft + startW - left : fromRight ? Math.max(120, startW + me.clientX - startX) : startW
       const height = fromTop ? startTop + startH - top : fromBottom ? Math.max(80, startH + me.clientY - startY) : startH
@@ -268,8 +269,12 @@ export default function DraggableWindow({ id, title, actions, children, onActiva
           const onMove = (me: MouseEvent) => {
             const dx = me.clientX - startX
             const dy = me.clientY - startY
-            const nx = Math.max(0, Math.min(pw - cw, startL + dx))
-            const ny = Math.max(0, Math.min(ph - ch, startT + dy))
+            const freePianoRoll = id === 'pianoRoll'
+            const minimumX = freePianoRoll ? -(parent?.getBoundingClientRect().left ?? 0) : 0
+            const maximumX = freePianoRoll ? pw - Math.min(180, cw / 2) : Math.max(0, pw - cw)
+            const maximumY = freePianoRoll ? ph - 28 : Math.max(0, ph - ch)
+            const nx = Math.max(minimumX, Math.min(maximumX, startL + dx))
+            const ny = Math.max(0, Math.min(maximumY, startT + dy))
             posRef.current = { x: nx, y: ny }
             el.style.transform = `translate(${nx}px, ${ny}px)`
           }

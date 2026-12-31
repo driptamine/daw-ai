@@ -74,11 +74,11 @@ const defaultStore: AppState = {
   playheadRow: -1,
 }
 
-function isWindowRect(value: unknown): value is Pick<WindowLayout, 'x' | 'y' | 'width' | 'height'> {
+function isWindowRect(value: unknown, allowNegativeX = false): value is Pick<WindowLayout, 'x' | 'y' | 'width' | 'height'> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const rect = value as Record<string, unknown>
   return (['x', 'y', 'width', 'height'] as const).every((key) => typeof rect[key] === 'number' && Number.isFinite(rect[key]))
-    && Number(rect.x) >= 0 && Number(rect.y) >= 0 && Number(rect.width) >= 120 && Number(rect.height) >= 80
+    && (allowNegativeX || Number(rect.x) >= 0) && Number(rect.y) >= 0 && Number(rect.width) >= 120 && Number(rect.height) >= 80
 }
 
 function normalizeWindowLayout(value: unknown): AppState['windowLayout'] {
@@ -87,13 +87,13 @@ function normalizeWindowLayout(value: unknown): AppState['windowLayout'] {
   const saved = value as Record<string, unknown>
   for (const [id, base] of Object.entries(layout)) {
     const item = saved[id]
-    if (!isWindowRect(item)) continue
+    if (!isWindowRect(item, id === 'pianoRoll')) continue
     const win = item as WindowLayout
     if (!Number.isFinite(win.zIndex) || win.zIndex < 0) continue
     layout[id] = {
       ...base, x: win.x, y: win.y, width: win.width, height: win.height,
       zIndex: win.zIndex, maximized: win.maximized === true,
-      restoreRect: isWindowRect(win.restoreRect) ? win.restoreRect : undefined,
+      restoreRect: isWindowRect(win.restoreRect, id === 'pianoRoll') ? win.restoreRect : undefined,
     }
   }
   return layout

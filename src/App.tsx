@@ -39,7 +39,7 @@ const ContentArea = styled.div`
   position: relative;
   flex: 1;
   min-width: 0;
-  overflow: hidden;
+  overflow: visible;
 `
 
 const ProjectMessage = styled.div`
