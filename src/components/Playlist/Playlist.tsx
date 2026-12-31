@@ -8,6 +8,7 @@ import { decodeAudioFile } from '../../audio/engine'
 import { computePeaks, getAudioAsset, loadAudioFile, registerAudioAsset, removeAudioAsset, saveAudioFile } from '../../audio/assets'
 import AudioWaveform from './AudioWaveform'
 import { getPatternSteps, parseNoteKey } from '../../audio/patternNotes'
+import { addChannel } from '../../store/instruments'
 
 const BAR_WIDTH = 64
 const MIN_ZOOM = 0.25
@@ -996,21 +997,7 @@ export default function Playlist({ mobile = false, onOpenPattern }: { mobile?: b
 
   const handleAddTrack = useCallback(() => {
     const s = getState()
-    const index = s.channels.length
-    const newChannel = {
-      id: Date.now(),
-      name: `Track ${index + 1}`,
-      steps: Array(16).fill(0),
-      color: theme.stepColors[index % theme.stepColors.length],
-      vol: 100,
-      pan: 64,
-      mute: false,
-      solo: false,
-      sendA: 0,
-      sendB: 0,
-      preset: s.pianoPreset || 'synth',
-    }
-    s.setState({ channels: [...s.channels, newChannel] })
+    addChannel(s, `Track ${s.channels.length + 1}`, s.pianoPreset || 'synth')
   }, [getState])
 
   const seekFromClientX = useCallback((clientX: number, free = false) => {

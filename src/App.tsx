@@ -156,6 +156,7 @@ function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== 'Space') return
       const target = e.target as HTMLElement | null
+      if (target?.closest('dialog[open]')) return
       const tag = target && target.tagName
       if (
         tag === 'INPUT' ||

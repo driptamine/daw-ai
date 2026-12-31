@@ -3,8 +3,10 @@ import { theme, fontSize } from '../../styles/theme'
 import { useStore } from '../../store/useStore'
 import { playChannel } from '../../audio/engine'
 import SoundSelect from '../SoundSelect/SoundSelect'
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { MOBILE_QUERY } from '../../styles/mobile'
+import { addChannel } from '../../store/instruments'
+import AddInstrumentDialog from './AddInstrumentDialog'
 
 const Container = styled.div`
   background: ${theme.panelBg};
@@ -139,13 +141,43 @@ const ChanLabel = styled.span`
   text-align: right;
 `
 
+const Footer = styled.footer`
+  flex-shrink: 0;
+  padding: 4px 8px;
+  background: ${theme.surface};
+  border-top: 1px solid ${theme.panelBorder};
+
+  @media ${MOBILE_QUERY} { position: sticky; left: 0; bottom: 0; z-index: 3; }
+`
+
+const AddButton = styled.button`
+  min-width: 36px;
+  min-height: 26px;
+  font-size: 18px;
+  color: ${theme.textBright};
+  background: ${theme.panelBg};
+  border: 1px solid ${theme.accent};
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:hover, &:focus-visible { background: ${theme.accentDim}; }
+  @media ${MOBILE_QUERY} { min-height: 44px; min-width: 44px; }
+`
+
 export default function ChannelRack() {
   const { getState, subscribe } = useStore()
   const [, forceUpdate] = useState(0)
+  const [addingInstrument, setAddingInstrument] = useState(false)
+  const [newChannelId, setNewChannelId] = useState<number | null>(null)
+  const newRow = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     return subscribe(() => forceUpdate((n) => n + 1))
   }, [subscribe])
+
+  useEffect(() => {
+    if (newChannelId !== null) newRow.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [newChannelId])
 
   const state = getState()
   const { channels, currentStep } = state
@@ -190,8 +222,8 @@ export default function ChannelRack() {
 
       <ScrollArea>
         {channels.map((ch, chIdx) => (
-          <Row key={ch.id} $even={chIdx % 2 === 0}>
-            <ChannelName onClick={() => handleMuteToggle(chIdx)}>
+          <Row key={ch.id} ref={ch.id === newChannelId ? newRow : undefined} $even={chIdx % 2 === 0}>
+            <ChannelName title={ch.name} onClick={() => handleMuteToggle(chIdx)}>
               {ch.mute && '✕ '}{ch.name}
             </ChannelName>
             <Steps>
@@ -223,6 +255,15 @@ export default function ChannelRack() {
           </Row>
         ))}
       </ScrollArea>
+      <Footer>
+        <AddButton type="button" title="Add instrument" aria-label="Add instrument" aria-haspopup="dialog"
+          onClick={() => setAddingInstrument(true)}>+</AddButton>
+      </Footer>
+      {addingInstrument && <AddInstrumentDialog onClose={() => setAddingInstrument(false)}
+        onAdd={({ id, label }) => {
+          setNewChannelId(addChannel(getState(), label, id))
+          setAddingInstrument(false)
+        }} />}
     </Container>
   )
 }
