@@ -74,11 +74,11 @@ const defaultStore: AppState = {
   playheadRow: -1,
 }
 
-function isWindowRect(value: unknown, allowNegativeX = false): value is Pick<WindowLayout, 'x' | 'y' | 'width' | 'height'> {
+function isWindowRect(value: unknown, allowNegativePosition = false): value is Pick<WindowLayout, 'x' | 'y' | 'width' | 'height'> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const rect = value as Record<string, unknown>
   return (['x', 'y', 'width', 'height'] as const).every((key) => typeof rect[key] === 'number' && Number.isFinite(rect[key]))
-    && (allowNegativeX || Number(rect.x) >= 0) && Number(rect.y) >= 0 && Number(rect.width) >= 120 && Number(rect.height) >= 80
+    && (allowNegativePosition || (Number(rect.x) >= 0 && Number(rect.y) >= 0)) && Number(rect.width) >= 120 && Number(rect.height) >= 80
 }
 
 function normalizeWindowLayout(value: unknown): AppState['windowLayout'] {
