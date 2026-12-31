@@ -1,11 +1,13 @@
 import { styled } from '@linaria/react'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react'
 import type { FormEvent } from 'react'
 import { publishProject, signIn, signInWithGoogle } from '../../store/shareProject'
 import type { StoreState } from '../../store/types'
 import { theme } from '../../styles/theme'
 import GoogleSignIn from './GoogleSignIn'
 import { MOBILE_QUERY } from '../../styles/mobile'
+import { getAuthSession, setAuthSession, subscribeAuthSession } from '../../store/authSession'
+import type { AuthSession } from '../../store/authSession'
 
 const Dialog = styled.dialog`
   width: min(420px, 90vw);
@@ -40,16 +42,20 @@ export default function ShareProject({ getState, onClose }: {
   const linkField = useRef<HTMLInputElement>(null)
   const titleField = useRef<HTMLInputElement>(null)
   const saving = useRef(false)
+  const session = useSyncExternalStore(subscribeAuthSession, getAuthSession)
 
-  const save = useCallback(async (authenticate: () => Promise<string>) => {
+  const save = useCallback(async (authenticate?: () => Promise<AuthSession>) => {
     if (saving.current) return
     saving.current = true
     const title = titleField.current?.value.trim() || 'Untitled project'
     setBusy(true)
     setError('')
     try {
-      const token = await authenticate()
-      setLink(await publishProject(getState(), title, token))
+      const active = getAuthSession()
+      const signedIn = active ?? await authenticate?.()
+      if (!signedIn) throw new Error('Sign in to save the project.')
+      if (!active) setAuthSession(signedIn)
+      setLink(await publishProject(getState(), title, signedIn.access))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the project.')
     } finally {
@@ -64,6 +70,10 @@ export default function ShareProject({ getState, onClose }: {
 
   function saveWithPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (getAuthSession()) {
+      void save()
+      return
+    }
     const fields = new FormData(event.currentTarget)
     void save(() => signIn(String(fields.get('login')).trim(), String(fields.get('password'))))
   }
@@ -92,10 +102,12 @@ export default function ShareProject({ getState, onClose }: {
       ) : (
         <form onSubmit={saveWithPassword}>
           <label>Project title<input ref={titleField} name="title" maxLength={200} defaultValue={document.title.match(/^(.*) · beatbang$/)?.[1]} /></label>
-          <p>Sign in to save a snapshot anyone with the link can open.</p>
-          <div hidden={busy}><GoogleSignIn onCredential={useGoogleCredential} /></div>
-          <label>LitLoop email or username<input name="login" autoComplete="username" required /></label>
-          <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
+          {session ? <p>Signed in as {session.user.full_name || session.user.username}</p> : <>
+            <p>Sign in to save a snapshot anyone with the link can open.</p>
+            <div hidden={busy}><GoogleSignIn onCredential={useGoogleCredential} /></div>
+            <label>LitLoop email or username<input name="login" autoComplete="username" required /></label>
+            <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
+          </>}
           {error && <p role="alert">{error}</p>}
           <footer>
             <button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save project'}</button>

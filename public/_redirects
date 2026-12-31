@@ -3,4 +3,6 @@
 /api/users/signin  https://api.litloop.org/users/signin  200
 /api/users/google/config  https://api.litloop.org/users/google/config  200
 /api/users/token  https://api.litloop.org/users/token  200
+/api/users/me  https://api.litloop.org/users/me  200
+/api/auth/logout  https://api.litloop.org/auth/logout  200
 /project/*  /index.html  200

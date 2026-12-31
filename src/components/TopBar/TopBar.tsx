@@ -8,6 +8,7 @@ import type { ChangeEvent as ReactChangeEvent } from 'react'
 import type { StoreState } from '../../store/types'
 import FileMenu from './FileMenu'
 import ShareProject from './ShareProject'
+import AccountMenu from './AccountMenu'
 import { bindSelectedChannel, SOUND_WINDOWS } from '../../store/instruments'
 
 const Bar = styled.div`
@@ -391,6 +392,7 @@ export default function TopBar({ mobile = false }: { mobile?: boolean }) {
           <select aria-label="Pattern" value={currentPattern} onChange={(event) => setState({ currentPattern: Number(event.target.value) })}>
             {patterns.map((pattern) => <option key={pattern.id} value={pattern.id}>{pattern.name}</option>)}
           </select>
+          <AccountMenu mobile />
         </div>
         <div>
           <FileMenu />
@@ -507,16 +509,7 @@ export default function TopBar({ mobile = false }: { mobile?: boolean }) {
           <Button title="Load project" onClick={handleLoad}>LOAD</Button>
           {projectInput}
           <Label>{patternName}</Label>
-          <div
-            style={{
-              width: 20,
-              height: 20,
-              borderRadius: '50%',
-              border: `2px solid ${theme.panelBorder}`,
-              background: theme.surface,
-              cursor: 'pointer',
-            }}
-          />
+          <AccountMenu />
         </RightSection>
       </ToolRow>
     </Bar>

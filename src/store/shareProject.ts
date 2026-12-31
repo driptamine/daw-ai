@@ -1,6 +1,7 @@
 import { loadAudioFile, saveAudioFile } from '../audio/assets'
 import { projectPatch, serializeProject } from './persist'
 import type { StoreState } from './types'
+import type { AuthSession } from './authSession'
 
 async function api(path: string, init?: RequestInit) {
   const response = await fetch(`/api${path}`, init)
@@ -12,22 +13,22 @@ async function api(path: string, init?: RequestInit) {
   return response.json()
 }
 
-export async function signIn(login: string, password: string): Promise<string> {
+export async function signIn(login: string, password: string): Promise<AuthSession> {
   return signInWith('/users/signin', { email_or_username: login, password })
 }
 
-export async function signInWithGoogle(credential: string): Promise<string> {
+export async function signInWithGoogle(credential: string): Promise<AuthSession> {
   return signInWith('/users/token', { id_token: credential })
 }
 
-async function signInWith(path: string, credentials: Record<string, string>): Promise<string> {
+async function signInWith(path: string, credentials: Record<string, string>): Promise<AuthSession> {
   const session = await api(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(credentials),
-  }) as { access?: string }
-  if (!session.access) throw new Error('Could not sign in to LitLoop.')
-  return session.access
+  }) as Partial<AuthSession>
+  if (!session.access || !session.user?.username) throw new Error('Could not sign in to LitLoop.')
+  return session as AuthSession
 }
 
 function asDataURL(blob: Blob): Promise<string> {
