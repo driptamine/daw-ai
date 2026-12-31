@@ -47,7 +47,7 @@ const defaultStore: AppState = {
   maxZIndex: 10,
   windowLayout: {
     playlist: { x: 6, y: 6, width: 986, height: 540, zIndex: 1, maximized: true },
-    channelRack: { x: 6, y: 282, width: 380, height: 266, zIndex: 3 },
+    channelRack: { x: 6, y: 282, width: 760, height: 266, zIndex: 5 },
     pianoRoll: { x: 392, y: 282, width: 600, height: 266, zIndex: 4 },
     mixer: { x: 6, y: 6, width: 986, height: 640, zIndex: 2 },
     fluidR3Vst: { x: 16, y: 16, width: 350, height: 540, zIndex: 5 },
