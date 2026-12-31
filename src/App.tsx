@@ -14,6 +14,7 @@ import { useTransport } from './hooks/useTransport'
 import { resumeAudio } from './audio/engine'
 import { theme } from './styles/theme'
 import { openSharedProject } from './store/shareProject'
+import type { SharedProjectInfo } from './store/shareProject'
 import { MOBILE_QUERY } from './styles/mobile'
 
 const AppContainer = styled.div`
@@ -109,6 +110,7 @@ function App() {
   const [mobile, setMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches)
   const [mobilePanel, setMobilePanel] = useState<MobilePanelId>('playlist')
   const [projectStatus, setProjectStatus] = useState(projectId ? 'loading' : 'ready')
+  const [sharedProject, setSharedProject] = useState<SharedProjectInfo | null>(null)
   const { getState, setState, subscribe } = useStore()
   const [, forceUpdate] = useState(0)
 
@@ -136,9 +138,10 @@ function App() {
     if (!projectId) return
     const controller = new AbortController()
     openSharedProject(projectId, controller.signal)
-      .then(({ title, patch }) => {
+      .then(({ title, patch, info }) => {
         if (controller.signal.aborted) return
         setState(patch)
+        setSharedProject(info)
         if (title) document.title = `${title} · beatbang`
         setProjectStatus('ready')
       })
@@ -225,7 +228,7 @@ function App() {
 
   return (
     <AppContainer>
-      <TopBar mobile={mobile} />
+      <TopBar mobile={mobile} sharedProject={sharedProject} />
       {mobile ? <>
         <MobileTabs aria-label="Editors">
           {[...panels, ...SOUND_WINDOWS].map(({ id, label }) => (
@@ -254,7 +257,7 @@ function App() {
             </DraggableWindow>
           )}
           {getState().windowVisibility.pianoRoll && (
-            <DraggableWindow id="pianoRoll" title="Piano Roll" onActivate={() => bindSelectedChannel(getState())}>
+            <DraggableWindow id="pianoRoll" title="Piano Roll">
               <PianoRoll />
             </DraggableWindow>
           )}

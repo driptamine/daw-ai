@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent } from 'react'
 import { downloadMidi } from '../../audio/midi'
 import { importMidiIntoProject } from '../../store/midi'
+import { copyCurrentPattern, pasteCopiedPattern } from '../../store/patternClipboard'
 import { useStore } from '../../store/useStore'
 import { theme, fontSize } from '../../styles/theme'
 
@@ -113,6 +114,28 @@ export default function FileMenu() {
     } finally { setBusy(false) }
   }
 
+  const onCopyPattern = async () => {
+    close()
+    setBusy(true)
+    try {
+      const name = await copyCurrentPattern(getState())
+      setMessage({ text: `Copied ${name}. Open another project and choose File → Paste pattern.`, error: false })
+    } catch (error) {
+      setMessage({ text: error instanceof Error ? error.message : 'Could not copy pattern.', error: true })
+    } finally { setBusy(false) }
+  }
+
+  const onPastePattern = async () => {
+    close()
+    setBusy(true)
+    try {
+      const pattern = await pasteCopiedPattern(getState())
+      setMessage({ text: `Pasted ${pattern.name} as a new pattern.`, error: false })
+    } catch (error) {
+      setMessage({ text: error instanceof Error ? error.message : 'Could not paste pattern.', error: true })
+    } finally { setBusy(false) }
+  }
+
   return <Root ref={root}>
     <Trigger ref={trigger} type="button" aria-haspopup="menu" aria-expanded={open} aria-controls="file-menu" onClick={() => { initialFocus.current = 0; setOpen((value) => !value) }} onKeyDown={(event) => {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.code === 'Space') {
@@ -125,6 +148,8 @@ export default function FileMenu() {
     }}>File</Trigger>
     <input ref={input} type="file" aria-label="Import MIDI file" accept=".mid,.midi,audio/midi,audio/x-midi" hidden onChange={onImport} />
     {open && <Dropdown ref={menu} id="file-menu" role="menu" aria-label="File" onKeyDown={onMenuKey}>
+      <Action type="button" role="menuitem" disabled={busy || !pattern} onClick={() => { void onCopyPattern() }}>Copy pattern</Action>
+      <Action type="button" role="menuitem" disabled={busy} onClick={() => { void onPastePattern() }}>Paste pattern</Action>
       <Action type="button" role="menuitem" disabled={busy} onClick={() => { close(); setMessage(null); input.current?.click() }}>Import MIDI…</Action>
       <Action type="button" role="menuitem" disabled={!pattern?.notes.length} title={pattern?.notes.length ? `Export notes from ${pattern.name}` : 'The selected pattern has no notes'} onClick={() => {
         close()

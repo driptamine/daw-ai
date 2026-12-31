@@ -3,6 +3,21 @@ import { projectPatch, serializeProject } from './persist'
 import type { StoreState } from './types'
 import type { AuthSession } from './authSession'
 
+export interface SharedProjectInfo {
+  id: number
+  ownerId: number
+  forkedFrom?: number
+}
+
+export interface SaveProjectOptions {
+  updateId?: number
+  forkedFrom?: number
+}
+
+function positiveId(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+}
+
 async function api(path: string, init?: RequestInit) {
   const response = await fetch(`/api${path}`, init)
   if (!response.ok) {
@@ -40,7 +55,7 @@ function asDataURL(blob: Blob): Promise<string> {
   })
 }
 
-export async function publishProject(state: StoreState, title: string, token: string) {
+export async function publishProject(state: StoreState, title: string, token: string, options: SaveProjectOptions = {}) {
   const data = serializeProject(state)
   const audioAssets: Record<string, string> = Object.create(null)
   let audioBytes = 0
@@ -52,19 +67,20 @@ export async function publishProject(state: StoreState, title: string, token: st
     if (audioBytes >= 3 * 1024 * 1024) throw new Error('Audio files exceed the project size limit.')
     audioAssets[clip.assetId] = await asDataURL(blob)
   }
-  const body = JSON.stringify({ title, data: { ...data, audioAssets } })
+  const body = JSON.stringify({ title, data: { ...data, audioAssets,
+    ...(options.forkedFrom ? { forkedFrom: options.forkedFrom } : {}) } })
   if (new Blob([body]).size > 4 * 1024 * 1024) throw new Error('Project exceeds the 4 MB limit.')
-  const project = await api('/project', {
-    method: 'POST',
+  const project = await api(options.updateId ? `/project/${options.updateId}` : '/project', {
+    method: options.updateId ? 'PATCH' : 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body,
   }) as { id?: number }
-  if (!Number.isSafeInteger(project.id) || Number(project.id) < 1) throw new Error('Invalid project link.')
+  if (!positiveId(project.id)) throw new Error('Invalid project link.')
   return new URL(`/project/${project.id}`, window.location.origin).href
 }
 
 export async function openSharedProject(id: string, signal: AbortSignal) {
-  const project = await api(`/project/${id}`, { signal }) as { title?: string; data?: unknown }
+  const project = await api(`/project/${id}`, { signal }) as { id?: number; owner_id?: number; title?: string; data?: unknown }
   const patch = projectPatch(project.data)
   const { audioAssets } = project.data as { audioAssets?: Record<string, unknown> }
   const restored = new Map<string, string>()
@@ -85,5 +101,10 @@ export async function openSharedProject(id: string, signal: AbortSignal) {
     }
     audioClips.push({ ...clip, assetId: localId })
   }
-  return { title: project.title, patch: { ...patch, audioClips } }
+  const forkedFrom = (project.data as { forkedFrom?: unknown }).forkedFrom
+  return { title: project.title, patch: { ...patch, audioClips }, info: {
+    id: positiveId(project.id) ? project.id : Number(id),
+    ownerId: positiveId(project.owner_id) ? project.owner_id : 0,
+    forkedFrom: positiveId(forkedFrom) ? forkedFrom : undefined,
+  } satisfies SharedProjectInfo }
 }

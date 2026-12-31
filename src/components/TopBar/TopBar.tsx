@@ -3,13 +3,15 @@ import { theme, fontSize } from '../../styles/theme'
 import { redo, undo, useStore } from '../../store/useStore'
 import { audioStats, getLatencyMs, resumeAudio } from '../../audio/engine'
 import { exportProject, importProject } from '../../store/persist'
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react'
 import type { ChangeEvent as ReactChangeEvent } from 'react'
 import type { StoreState } from '../../store/types'
 import FileMenu from './FileMenu'
 import ShareProject from './ShareProject'
 import AccountMenu from './AccountMenu'
 import { bindSelectedChannel, SOUND_WINDOWS } from '../../store/instruments'
+import type { SharedProjectInfo } from '../../store/shareProject'
+import { getAuthSession, subscribeAuthSession } from '../../store/authSession'
 
 const Bar = styled.div`
   display: flex;
@@ -278,8 +280,9 @@ function TimingIndicator() {
   )
 }
 
-export default function TopBar({ mobile = false }: { mobile?: boolean }) {
+export default function TopBar({ mobile = false, sharedProject = null }: { mobile?: boolean; sharedProject?: SharedProjectInfo | null }) {
   const { getState, setState, subscribe } = useStore()
+  const session = useSyncExternalStore(subscribeAuthSession, getAuthSession)
   const [, forceUpdate] = useState(0)
   const fileRef = useRef<HTMLInputElement | null>(null)
 
@@ -290,6 +293,8 @@ export default function TopBar({ mobile = false }: { mobile?: boolean }) {
   const state = getState()
   const { bpm, patternMode, swing, currentPattern, patterns, windowVisibility, isPlaying } = state
   const patternName = patterns.find((p) => p.id === currentPattern)?.name || `Pattern ${currentPattern}`
+  const ownCopy = !!(sharedProject?.forkedFrom && session?.user.id === sharedProject.ownerId)
+  const shareTitle = sharedProject ? ownCopy ? 'Save changes to your copy' : 'Save your own copy of this project' : 'Save project and get a share link'
   const [bpmText, setBpmText] = useState(String(bpm))
 
   useEffect(() => {
@@ -375,7 +380,7 @@ export default function TopBar({ mobile = false }: { mobile?: boolean }) {
   }, [setState])
 
   const projectInput = <input ref={fileRef} type="file" accept="application/json" hidden onChange={handleFileChange} />
-  const shareDialog = sharingProject && <ShareProject getState={getState} onClose={() => setSharingProject(false)} />
+  const shareDialog = sharingProject && <ShareProject getState={getState} sharedProject={sharedProject} onClose={() => setSharingProject(false)} />
 
   if (mobile) return (
     <Bar>
@@ -389,7 +394,10 @@ export default function TopBar({ mobile = false }: { mobile?: boolean }) {
               onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }} />
           </BpmControl>
           <Button $active={!patternMode} aria-label="Playback mode" onClick={() => setState({ patternMode: !patternMode })}>{patternMode ? 'PAT' : 'SONG'}</Button>
-          <select aria-label="Pattern" value={currentPattern} onChange={(event) => setState({ currentPattern: Number(event.target.value) })}>
+          <select aria-label="Pattern" value={currentPattern} onChange={(event) => {
+            const pattern = patterns.find((item) => item.id === Number(event.target.value))
+            if (pattern) setState({ currentPattern: pattern.id, selectedChannelId: pattern.channelId })
+          }}>
             {patterns.map((pattern) => <option key={pattern.id} value={pattern.id}>{pattern.name}</option>)}
           </select>
           <AccountMenu mobile />
@@ -398,9 +406,9 @@ export default function TopBar({ mobile = false }: { mobile?: boolean }) {
           <FileMenu />
           <Button title="Undo" onClick={undo}>↶</Button>
           <Button title="Redo" onClick={redo}>↷</Button>
-          <Button title="Save project" onClick={handleSave}>SAVE</Button>
+          <Button title={sharedProject ? 'Download project JSON' : 'Save project'} onClick={handleSave}>{sharedProject ? 'EXPORT' : 'SAVE'}</Button>
           <Button title="Load project" onClick={handleLoad}>LOAD</Button>
-          <Button title="Save project and get a share link" onClick={() => setSharingProject(true)}>SHARE</Button>
+          <Button title={shareTitle} onClick={() => setSharingProject(true)}>{sharedProject ? ownCopy ? 'ONLINE' : 'COPY' : 'SHARE'}</Button>
         </div>
       </MobileControls>
       {projectInput}
@@ -418,6 +426,9 @@ export default function TopBar({ mobile = false }: { mobile?: boolean }) {
         <MenuItem>View</MenuItem>
         <MenuItem>Options</MenuItem>
         <MenuItem>Tools</MenuItem>
+        {sharedProject && <span style={{ marginLeft: 8, color: theme.textDim, fontSize: fontSize.xs }}>
+          {ownCopy ? `Your copy #${sharedProject.id}` : `Original #${sharedProject.id}`}
+        </span>}
         <div style={{ marginLeft: 'auto' }}><AccountMenu /></div>
       </MenuRow>
       <ToolRow>
@@ -495,7 +506,7 @@ export default function TopBar({ mobile = false }: { mobile?: boolean }) {
           <Tab
             key={p.id}
             $active={p.id === currentPattern}
-            onClick={() => setState({ currentPattern: p.id })}
+            onClick={() => setState({ currentPattern: p.id, selectedChannelId: p.channelId })}
           >
             {p.name}
           </Tab>
@@ -504,8 +515,8 @@ export default function TopBar({ mobile = false }: { mobile?: boolean }) {
 
         <RightSection>
           <TimingIndicator />
-          <Button title="Save project" onClick={handleSave}>SAVE</Button>
-          <Button title="Save project and get a share link" onClick={() => setSharingProject(true)}>SHARE</Button>
+          <Button title={sharedProject ? 'Download project JSON' : 'Save project'} onClick={handleSave}>{sharedProject ? 'EXPORT' : 'SAVE'}</Button>
+          <Button title={shareTitle} onClick={() => setSharingProject(true)}>{sharedProject ? ownCopy ? 'SAVE ONLINE' : 'SAVE COPY' : 'SHARE'}</Button>
           {shareDialog}
           <Button title="Load project" onClick={handleLoad}>LOAD</Button>
           {projectInput}

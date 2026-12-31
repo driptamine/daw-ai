@@ -425,7 +425,9 @@ export default function Mixer() {
   const stop = () => { getState().setState({ isPlaying: false }); stopAllAudio() }
   const launch = (bar: number, patternId?: number) => {
     resumeAudio()
-    getState().setState({ playStart: Math.round(bar * 16), patternMode: false, isPlaying: true, ...(patternId !== undefined ? { currentPattern: patternId } : {}) })
+    const state = getState()
+    state.setState({ playStart: Math.round(bar * 16), patternMode: false, isPlaying: true,
+      ...(patternId !== undefined ? { currentPattern: patternId, selectedChannelId: state.patterns.find((pattern) => pattern.id === patternId)?.channelId } : {}) })
   }
 
   return <Container aria-label="Mixer">

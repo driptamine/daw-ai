@@ -10,6 +10,7 @@ export async function importMidiIntoProject(file: File, getState: () => StoreSta
   current.setState({
     patterns: [...current.patterns, ...result.patterns],
     currentPattern: result.patterns[0].id,
+    selectedChannelId: undefined,
     bpm: result.bpm,
     patternMode: true,
     isPlaying: false,

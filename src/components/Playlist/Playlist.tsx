@@ -630,8 +630,9 @@ export default function Playlist({ mobile = false, onOpenPattern }: { mobile?: b
   const handleClipDoubleClick = useCallback((clip: Clip) => {
     const s = getState()
     if (clip.patternId == null) return
+    const selectedChannelId = s.patterns.find((pattern) => pattern.id === clip.patternId)?.channelId
     if (onOpenPattern) {
-      s.setState({ currentPattern: clip.patternId })
+      s.setState({ currentPattern: clip.patternId, selectedChannelId })
       onOpenPattern()
       return
     }
@@ -640,6 +641,7 @@ export default function Playlist({ mobile = false, onOpenPattern }: { mobile?: b
     if (layouts.pianoRoll) layouts.pianoRoll = { ...layouts.pianoRoll, zIndex: newZ }
     s.setState({
       currentPattern: clip.patternId,
+      selectedChannelId,
       windowVisibility: { ...s.windowVisibility, pianoRoll: true },
       windowLayout: layouts,
       maxZIndex: newZ,
@@ -837,7 +839,7 @@ export default function Playlist({ mobile = false, onOpenPattern }: { mobile?: b
         setCopiedLength(clip.lengthBars)
         if (clip.patternId != null) {
           const cur = getState()
-          cur.setState({ currentPattern: clip.patternId, playStart: clip.startBar * 16 })
+          cur.setState({ currentPattern: clip.patternId, selectedChannelId: cur.patterns.find((pattern) => pattern.id === clip.patternId)?.channelId, playStart: clip.startBar * 16 })
         }
       }
     }

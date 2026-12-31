@@ -51,11 +51,28 @@ export function getPatternPreset(state: AppState, pattern?: Pattern): string {
 
 export function bindSelectedChannel(state: StoreState): boolean {
   const selected = state.channels.find(({ id }) => id === state.selectedChannelId)
-  const pattern = state.patterns.find(({ id }) => id === state.currentPattern)
-  if (!selected || !pattern || pattern.channelId === selected.id) return false
-  state.setState({ patterns: state.patterns.map((item) => item.id === pattern.id
-    ? { ...item, channelId: selected.id, soundPreset: selected.preset }
-    : item) })
+  if (!selected) return false
+  const current = state.patterns.find(({ id }) => id === state.currentPattern)
+  if (current?.channelId === selected.id) return false
+  const existing = state.patterns.find((pattern) => pattern.channelId === selected.id)
+  if (existing) {
+    state.setState({ currentPattern: existing.id })
+    return true
+  }
+  if (current && current.channelId === undefined && current.notes.length > 0 && getPatternPreset(state, current) === selected.preset) {
+    state.setState({ patterns: state.patterns.map((pattern) => pattern.id === current.id
+      ? { ...pattern, channelId: selected.id, soundPreset: selected.preset }
+      : pattern) })
+    return true
+  }
+  const id = Math.max(0, ...state.patterns.map((pattern) => pattern.id)) + 1
+  const baseName = `${selected.name} Pattern`
+  let name = baseName
+  for (let number = 2; state.patterns.some((pattern) => pattern.name === name); number += 1) name = `${baseName} ${number}`
+  state.setState({
+    patterns: [...state.patterns, { id, name, notes: [], channelId: selected.id, soundPreset: selected.preset }],
+    currentPattern: id,
+  })
   return true
 }
 

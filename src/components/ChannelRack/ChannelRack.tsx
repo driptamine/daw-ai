@@ -5,7 +5,7 @@ import { playChannel } from '../../audio/engine'
 import SoundSelect from '../SoundSelect/SoundSelect'
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { MOBILE_QUERY } from '../../styles/mobile'
-import { addChannel } from '../../store/instruments'
+import { addChannel, bindSelectedChannel } from '../../store/instruments'
 import AddInstrumentDialog from './AddInstrumentDialog'
 
 const Container = styled.div`
@@ -253,7 +253,11 @@ export default function ChannelRack({ onOpenPianoRoll }: { onOpenPianoRoll?: (ch
             <ChannelName type="button" title={ch.name} $selected={ch.id === selectedChannelId}
               aria-label={`Select ${ch.name}`} aria-pressed={ch.id === selectedChannelId}
               onKeyDown={(event) => { if (event.code === 'Space') event.stopPropagation() }}
-              onClick={() => getState().setState({ selectedChannelId: ch.id })}
+              onClick={() => {
+                const current = getState()
+                current.setState({ selectedChannelId: ch.id })
+                bindSelectedChannel(getState())
+              }}
               onDoubleClick={() => onOpenPianoRoll?.(ch.id)}>
               <span>{ch.name}</span>
             </ChannelName>

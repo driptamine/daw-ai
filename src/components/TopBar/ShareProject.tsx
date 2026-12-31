@@ -2,6 +2,7 @@ import { styled } from '@linaria/react'
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react'
 import type { FormEvent } from 'react'
 import { publishProject, signIn, signInWithGoogle } from '../../store/shareProject'
+import type { SharedProjectInfo } from '../../store/shareProject'
 import type { StoreState } from '../../store/types'
 import { theme } from '../../styles/theme'
 import GoogleSignIn from './GoogleSignIn'
@@ -21,6 +22,7 @@ const Dialog = styled.dialog`
   form { gap: 12px; }
   input { width: 100%; padding: 6px; }
   footer { display: flex; gap: 8px; }
+  a { color: ${theme.accentBright}; align-self: center; }
 
   @media ${MOBILE_QUERY} {
     max-height: 90dvh;
@@ -31,18 +33,21 @@ const Dialog = styled.dialog`
   }
 `
 
-export default function ShareProject({ getState, onClose }: {
+export default function ShareProject({ getState, sharedProject, onClose }: {
   getState: () => StoreState
+  sharedProject: SharedProjectInfo | null
   onClose: () => void
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [link, setLink] = useState('')
   const [copied, setCopied] = useState(false)
+  const [savedMode, setSavedMode] = useState<'new' | 'copy' | 'updated'>('new')
   const linkField = useRef<HTMLInputElement>(null)
   const titleField = useRef<HTMLInputElement>(null)
   const saving = useRef(false)
   const session = useSyncExternalStore(subscribeAuthSession, getAuthSession)
+  const ownCopy = !!(sharedProject?.forkedFrom && session?.user.id === sharedProject.ownerId)
 
   const save = useCallback(async (authenticate?: () => Promise<AuthSession>) => {
     if (saving.current) return
@@ -55,14 +60,19 @@ export default function ShareProject({ getState, onClose }: {
       const signedIn = active ?? await authenticate?.()
       if (!signedIn) throw new Error('Sign in to save the project.')
       if (!active) setAuthSession(signedIn)
-      setLink(await publishProject(getState(), title, signedIn.access))
+      const updateId = sharedProject?.forkedFrom && sharedProject.ownerId === signedIn.user.id ? sharedProject.id : undefined
+      setLink(await publishProject(getState(), title, signedIn.access, {
+        updateId,
+        forkedFrom: sharedProject?.forkedFrom ?? sharedProject?.id,
+      }))
+      setSavedMode(updateId ? 'updated' : sharedProject ? 'copy' : 'new')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the project.')
     } finally {
       saving.current = false
       setBusy(false)
     }
-  }, [getState])
+  }, [getState, sharedProject])
 
   const useGoogleCredential = useCallback((credential: string) => {
     void save(() => signInWithGoogle(credential))
@@ -82,7 +92,8 @@ export default function ShareProject({ getState, onClose }: {
     <Dialog ref={(element) => { if (element && !element.open) element.showModal() }}
       onCancel={(event) => { event.preventDefault(); if (!busy) onClose() }}
       aria-labelledby="share-project-title">
-      <h2 id="share-project-title">{link ? 'Project saved' : 'Save and share project'}</h2>
+      <h2 id="share-project-title">{link ? savedMode === 'updated' ? 'Changes saved' : savedMode === 'copy' ? 'Copy saved' : 'Project saved'
+        : sharedProject ? ownCopy ? 'Save your copy' : 'Save a copy' : 'Save and share project'}</h2>
       {link ? (
         <form onSubmit={(event) => event.preventDefault()}>
           <label>Share link<input ref={linkField} readOnly value={link} onFocus={(event) => event.target.select()} /></label>
@@ -96,12 +107,16 @@ export default function ShareProject({ getState, onClose }: {
                 linkField.current?.select()
               }
             }}>{copied ? 'Copied' : 'Copy link'}</button>
+            {savedMode !== 'updated' && <a href={link}>{savedMode === 'copy' ? 'Open your copy' : 'Open project'}</a>}
             <button type="button" onClick={onClose}>Close</button>
           </footer>
         </form>
       ) : (
         <form onSubmit={saveWithPassword}>
           <label>Project title<input ref={titleField} name="title" maxLength={200} defaultValue={document.title.match(/^(.*) · beatbang$/)?.[1]} /></label>
+          {sharedProject && <p>{ownCopy
+            ? `Changes will be saved to your copy #${sharedProject.id}. The original project #${sharedProject.forkedFrom} stays unchanged.`
+            : `This creates your own project link. Project #${sharedProject.id} stays unchanged.`}</p>}
           {session ? <p>Signed in as {session.user.full_name || session.user.username}</p> : <>
             <p>Sign in to save a snapshot anyone with the link can open.</p>
             <div hidden={busy}><GoogleSignIn onCredential={useGoogleCredential} /></div>
@@ -110,7 +125,7 @@ export default function ShareProject({ getState, onClose }: {
           </>}
           {error && <p role="alert">{error}</p>}
           <footer>
-            <button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save project'}</button>
+            <button type="submit" disabled={busy}>{busy ? 'Saving…' : sharedProject ? ownCopy ? 'Save changes' : 'Save a copy' : 'Save project'}</button>
             <button type="button" disabled={busy} onClick={onClose}>Cancel</button>
           </footer>
         </form>
