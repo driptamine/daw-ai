@@ -1,4 +1,5 @@
 /api/project  https://api.litloop.org/project  200
+/api/project/:id/:username  https://api.litloop.org/project/:id/:username  200
 /api/project/:id  https://api.litloop.org/project/:id  200
 /api/users/signin  https://api.litloop.org/users/signin  200
 /api/users/google/config  https://api.litloop.org/users/google/config  200

@@ -7,11 +7,13 @@ export interface SharedProjectInfo {
   id: number
   ownerId: number
   forkedFrom?: number
+  forkUsername?: string
 }
 
 export interface SaveProjectOptions {
   updateId?: number
   forkedFrom?: number
+  forkUsername?: string
 }
 
 function positiveId(value: unknown): value is number {
@@ -67,20 +69,28 @@ export async function publishProject(state: StoreState, title: string, token: st
     if (audioBytes >= 3 * 1024 * 1024) throw new Error('Audio files exceed the project size limit.')
     audioAssets[clip.assetId] = await asDataURL(blob)
   }
-  const body = JSON.stringify({ title, data: { ...data, audioAssets,
-    ...(options.forkedFrom ? { forkedFrom: options.forkedFrom } : {}) } })
+  const body = JSON.stringify({ title,
+    ...(options.forkedFrom && !options.updateId ? { fork_of_id: options.forkedFrom } : {}),
+    data: { ...data, audioAssets,
+      ...(options.forkedFrom ? { forkedFrom: options.forkedFrom } : {}),
+      ...(options.forkUsername ? { forkUsername: options.forkUsername } : {}),
+    } })
   if (new Blob([body]).size > 4 * 1024 * 1024) throw new Error('Project exceeds the 4 MB limit.')
   const project = await api(options.updateId ? `/project/${options.updateId}` : '/project', {
     method: options.updateId ? 'PATCH' : 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body,
-  }) as { id?: number }
+  }) as { id?: number; fork_of_id?: number; fork_slug?: string }
   if (!positiveId(project.id)) throw new Error('Invalid project link.')
+  const forkOf = positiveId(project.fork_of_id) ? project.fork_of_id : options.forkedFrom
+  const username = project.fork_slug || options.forkUsername
+  if (forkOf && username) return new URL(`/project/${forkOf}/${encodeURIComponent(username)}`, window.location.origin).href
   return new URL(`/project/${project.id}`, window.location.origin).href
 }
 
-export async function openSharedProject(id: string, signal: AbortSignal) {
-  const project = await api(`/project/${id}`, { signal }) as { id?: number; owner_id?: number; title?: string; data?: unknown }
+export async function openSharedProject(id: string, signal: AbortSignal, username?: string) {
+  const path = `/project/${id}${username ? `/${encodeURIComponent(username)}` : ''}`
+  const project = await api(path, { signal }) as { id?: number; owner_id?: number; fork_of_id?: number; fork_slug?: string; title?: string; data?: unknown }
   const patch = projectPatch(project.data)
   const { audioAssets } = project.data as { audioAssets?: Record<string, unknown> }
   const restored = new Map<string, string>()
@@ -102,9 +112,11 @@ export async function openSharedProject(id: string, signal: AbortSignal) {
     audioClips.push({ ...clip, assetId: localId })
   }
   const forkedFrom = (project.data as { forkedFrom?: unknown }).forkedFrom
+  const forkUsername = (project.data as { forkUsername?: unknown }).forkUsername
   return { title: project.title, patch: { ...patch, audioClips }, info: {
     id: positiveId(project.id) ? project.id : Number(id),
     ownerId: positiveId(project.owner_id) ? project.owner_id : 0,
-    forkedFrom: positiveId(forkedFrom) ? forkedFrom : undefined,
+    forkedFrom: positiveId(project.fork_of_id) ? project.fork_of_id : positiveId(forkedFrom) ? forkedFrom : undefined,
+    forkUsername: project.fork_slug || (typeof forkUsername === 'string' ? forkUsername : undefined),
   } satisfies SharedProjectInfo }
 }

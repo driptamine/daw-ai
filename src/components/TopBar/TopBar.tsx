@@ -427,7 +427,7 @@ export default function TopBar({ mobile = false, sharedProject = null }: { mobil
         <MenuItem>Options</MenuItem>
         <MenuItem>Tools</MenuItem>
         {sharedProject && <span style={{ marginLeft: 8, color: theme.textDim, fontSize: fontSize.xs }}>
-          {ownCopy ? `Your copy #${sharedProject.id}` : `Original #${sharedProject.id}`}
+          {ownCopy ? `Your copy · ${sharedProject.forkUsername || sharedProject.id}` : `Original #${sharedProject.id}`}
         </span>}
         <div style={{ marginLeft: 'auto' }}><AccountMenu /></div>
       </MenuRow>

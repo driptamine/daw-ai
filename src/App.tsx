@@ -103,7 +103,14 @@ const panels = [
 ] as const
 type MobilePanelId = (typeof panels)[number]['id'] | (typeof SOUND_WINDOWS)[number]['id']
 
-const projectId = /^\/project\/([1-9][0-9]*)\/?$/.exec(window.location.pathname)?.[1]
+const projectRoute = /^\/project\/([1-9][0-9]*)(?:\/([^/]+))?\/?$/.exec(window.location.pathname)
+const projectId = projectRoute?.[1]
+let projectUsername: string | undefined
+try {
+  projectUsername = projectRoute?.[2] ? decodeURIComponent(projectRoute[2]) : undefined
+} catch {
+  projectUsername = projectRoute?.[2]
+}
 
 function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true)
@@ -137,7 +144,7 @@ function App() {
   useEffect(() => {
     if (!projectId) return
     const controller = new AbortController()
-    openSharedProject(projectId, controller.signal)
+    openSharedProject(projectId, controller.signal, projectUsername)
       .then(({ title, patch, info }) => {
         if (controller.signal.aborted) return
         setState(patch)

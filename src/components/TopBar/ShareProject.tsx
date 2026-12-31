@@ -64,6 +64,7 @@ export default function ShareProject({ getState, sharedProject, onClose }: {
       setLink(await publishProject(getState(), title, signedIn.access, {
         updateId,
         forkedFrom: sharedProject?.forkedFrom ?? sharedProject?.id,
+        forkUsername: updateId ? sharedProject?.forkUsername : signedIn.user.username,
       }))
       setSavedMode(updateId ? 'updated' : sharedProject ? 'copy' : 'new')
     } catch (err) {
