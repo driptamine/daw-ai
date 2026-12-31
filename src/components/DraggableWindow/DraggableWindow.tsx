@@ -1,5 +1,5 @@
 import { useRef, useLayoutEffect, useCallback } from 'react'
-import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
+import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { styled } from '@linaria/react'
 import { theme, fontSize } from '../../styles/theme'
 import { useStore } from '../../store/useStore'
@@ -12,7 +12,18 @@ interface DraggableWindowProps {
   onActivate?: () => void
 }
 
-type ResizeMode = 'corner' | 'bottom' | 'top'
+type ResizeMode = 'top' | 'right' | 'bottom' | 'left' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
+
+const resizeHandles: { mode: ResizeMode; style: CSSProperties }[] = [
+  { mode: 'top', style: { top: 0, left: 16, right: 16, height: 10, cursor: 'ns-resize' } },
+  { mode: 'right', style: { top: 16, right: 0, bottom: 16, width: 10, cursor: 'ew-resize' } },
+  { mode: 'bottom', style: { bottom: 0, left: 16, right: 16, height: 10, cursor: 'ns-resize' } },
+  { mode: 'left', style: { top: 16, left: 0, bottom: 16, width: 10, cursor: 'ew-resize' } },
+  { mode: 'top-left', style: { top: 0, left: 0, width: 16, height: 16, cursor: 'nwse-resize' } },
+  { mode: 'top-right', style: { top: 0, right: 0, width: 16, height: 16, cursor: 'nesw-resize' } },
+  { mode: 'bottom-left', style: { bottom: 0, left: 0, width: 16, height: 16, cursor: 'nesw-resize' } },
+  { mode: 'bottom-right', style: { bottom: 0, right: 0, width: 16, height: 16, cursor: 'nwse-resize' } },
+]
 
 interface Point {
   x: number
@@ -116,31 +127,31 @@ export default function DraggableWindow({ id, title, actions, children, onActiva
     const startPos = posRef.current || { x: win.x, y: win.y }
     const startLeft = startPos.x
     const startTop = startPos.y
+    const fromLeft = mode === 'left' || mode.endsWith('-left')
+    const fromRight = mode === 'right' || mode.endsWith('-right')
+    const fromTop = mode === 'top' || mode.startsWith('top-')
+    const fromBottom = mode === 'bottom' || mode.startsWith('bottom-')
+    const previousCursor = document.body.style.cursor
+    const previousUserSelect = document.body.style.userSelect
+    document.body.style.cursor = resizeHandles.find((handle) => handle.mode === mode)?.style.cursor || 'default'
+    document.body.style.userSelect = 'none'
 
     const onMove = (me: MouseEvent) => {
-      if (mode === 'corner') {
-        el.style.width = Math.max(120, startW + (me.clientX - startX)) + 'px'
-        el.style.height = Math.max(80, startH + (me.clientY - startY)) + 'px'
-      } else if (mode === 'bottom') {
-        el.style.height = Math.max(80, startH + (me.clientY - startY)) + 'px'
-      } else if (mode === 'top') {
-        const bottom = startTop + startH
-        const newH = Math.max(80, startH - (me.clientY - startY))
-        let newY = startTop + (startH - newH)
-        let height = newH
-        if (newY < 0) {
-          newY = 0
-          height = bottom
-        }
-        el.style.height = height + 'px'
-        el.style.transform = `translate(${startLeft}px, ${newY}px)`
-        posRef.current = { x: startLeft, y: newY }
-      }
+      const left = fromLeft ? Math.max(0, Math.min(startLeft + startW - 120, startLeft + me.clientX - startX)) : startLeft
+      const top = fromTop ? Math.max(0, Math.min(startTop + startH - 80, startTop + me.clientY - startY)) : startTop
+      const width = fromLeft ? startLeft + startW - left : fromRight ? Math.max(120, startW + me.clientX - startX) : startW
+      const height = fromTop ? startTop + startH - top : fromBottom ? Math.max(80, startH + me.clientY - startY) : startH
+      el.style.width = `${width}px`
+      el.style.height = `${height}px`
+      el.style.transform = `translate(${left}px, ${top}px)`
+      posRef.current = { x: left, y: top }
     }
 
     const onUp = () => {
       document.removeEventListener('mousemove', onMove)
       document.removeEventListener('mouseup', onUp)
+      document.body.style.cursor = previousCursor
+      document.body.style.userSelect = previousUserSelect
       const s2 = getState()
       const w2 = s2.windowLayout[id]
       if (!w2) return
@@ -328,56 +339,16 @@ export default function DraggableWindow({ id, title, actions, children, onActiva
         {children}
       </div>
 
-      {!maximized && <>
-      <div
-        style={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          top: 0,
-          height: '5px',
-          cursor: 'ns-resize',
-          zIndex: 10,
-        }}
-        onMouseDown={(e) => startResize(e, 'top')}
-      />
-
-      <div
-        style={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: '6px',
-          cursor: 'ns-resize',
-          zIndex: 10,
-        }}
-        onMouseDown={(e) => startResize(e, 'bottom')}
-      />
-
-      <div
-        style={{
-          position: 'absolute',
-          right: 0,
-          bottom: 0,
-          width: '14px',
-          height: '14px',
-          cursor: 'nwse-resize',
-          zIndex: 11,
-        }}
-        onMouseDown={(e) => startResize(e, 'corner')}
-      >
-        <div style={{
-          position: 'absolute',
-          right: '3px',
-          bottom: '3px',
-          width: '6px',
-          height: '6px',
-          borderRight: '2px solid ' + theme.textDim,
-          borderBottom: '2px solid ' + theme.textDim,
-        }} />
-      </div>
-      </>}
+      {!maximized && resizeHandles.map(({ mode, style }) => (
+        <div key={mode} data-resize-handle={mode}
+          style={{ position: 'absolute', zIndex: 10, ...style }}
+          onMouseDown={(event) => startResize(event, mode)}>
+          {mode === 'bottom-right' && <div style={{
+            position: 'absolute', right: 3, bottom: 3, width: 6, height: 6,
+            borderRight: `2px solid ${theme.textDim}`, borderBottom: `2px solid ${theme.textDim}`,
+          }} />}
+        </div>
+      ))}
     </div>
   )
 }
