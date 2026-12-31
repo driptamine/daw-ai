@@ -139,7 +139,7 @@ function App() {
       .then(({ title, patch }) => {
         if (controller.signal.aborted) return
         setState(patch)
-        if (title) document.title = `${title} · DAW`
+        if (title) document.title = `${title} · beatbang`
         setProjectStatus('ready')
       })
       .catch(() => {

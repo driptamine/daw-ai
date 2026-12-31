@@ -185,7 +185,7 @@ const folders: BrowserSection[] = [
     open: false,
     icon: '💾',
     items: [
-      { name: 'dawdex_demo', type: 'file' },
+      { name: 'beatbang_demo', type: 'file' },
       { name: 'beat_idea_01', type: 'file' },
       { name: 'remix_project', type: 'file' },
     ],

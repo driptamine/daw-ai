@@ -91,7 +91,7 @@ export default function ShareProject({ getState, onClose }: {
         </form>
       ) : (
         <form onSubmit={saveWithPassword}>
-          <label>Project title<input ref={titleField} name="title" maxLength={200} defaultValue={document.title.match(/^(.*) · DAW$/)?.[1]} /></label>
+          <label>Project title<input ref={titleField} name="title" maxLength={200} defaultValue={document.title.match(/^(.*) · beatbang$/)?.[1]} /></label>
           <p>Sign in to save a snapshot anyone with the link can open.</p>
           <div hidden={busy}><GoogleSignIn onCredential={useGoogleCredential} /></div>
           <label>LitLoop email or username<input name="login" autoComplete="username" required /></label>
