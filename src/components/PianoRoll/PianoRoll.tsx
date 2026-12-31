@@ -962,7 +962,7 @@ export default function PianoRoll() {
             {n}
           </span>
         ))}
-        <label style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 3 }}>
+        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 3 }}>
           <span style={{ fontSize: fontSize.xs, color: pianoChannel ? theme.green : theme.textDim }}>
             {pianoChannel ? `Channel: ${pianoChannel.name}` : 'Sound'}
           </span>
@@ -975,7 +975,7 @@ export default function PianoRoll() {
               previewNote(60, 0.5)
             }}
           />
-        </label>
+        </div>
       </div>
 
       <div data-editor-tools style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: '4px 8px', background: theme.surface, borderBottom: `1px solid ${theme.panelBorder}`, flexShrink: 0 }}>

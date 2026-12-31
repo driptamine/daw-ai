@@ -56,15 +56,18 @@ const Instruments = styled.div`
     gap: 6px;
   }
   button { display: block; text-align: left; width: 100%; height: 100%; overflow-wrap: anywhere; }
+  button[aria-pressed='true'] { border-color: ${theme.green}; color: ${theme.textBright}; }
 
   @media ${MOBILE_QUERY} {
     ul { grid-template-columns: repeat(auto-fill, minmax(min(100%, 125px), 1fr)); }
   }
 `
 
-export default function AddInstrumentDialog({ onAdd, onClose }: {
-  onAdd: (instrument: { id: string; label: string }) => void
+export default function AddInstrumentDialog({ onSelect, onClose, title = 'Add instrument', selectedId }: {
+  onSelect: (instrument: { id: string; label: string }) => void
   onClose: () => void
+  title?: string
+  selectedId?: string
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [search, setSearch] = useState('')
@@ -81,9 +84,9 @@ export default function AddInstrumentDialog({ onAdd, onClose }: {
   }, [])
 
   return (
-    <Dialog ref={dialog} aria-labelledby="add-instrument-title" onCancel={(event) => { event.preventDefault(); onClose() }}>
+    <Dialog ref={dialog} aria-label={title} onCancel={(event) => { event.preventDefault(); onClose() }}>
       <header>
-        <h2 id="add-instrument-title">Add instrument</h2>
+        <h2>{title}</h2>
         <button type="button" onClick={onClose}>Close</button>
       </header>
       <input type="search" aria-label="Search instruments" placeholder="Search instruments" value={search}
@@ -92,7 +95,7 @@ export default function AddInstrumentDialog({ onAdd, onClose }: {
         {groups.map((group) => <section key={group.label}>
           <h3>{group.label}</h3>
           <ul>{group.options.map((preset) => <li key={preset.id}>
-            <button type="button" onClick={() => onAdd(preset)}>{preset.label}</button>
+            <button type="button" aria-pressed={selectedId === preset.id} onClick={() => onSelect(preset)}>{preset.label}</button>
           </li>)}</ul>
         </section>)}
         {!groups.length && <p role="status">No instruments found.</p>}

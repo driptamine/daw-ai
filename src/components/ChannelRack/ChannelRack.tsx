@@ -75,6 +75,7 @@ const ChannelName = styled.button<{ $selected: boolean }>`
   color: ${theme.text};
   flex-shrink: 0;
   cursor: pointer;
+  touch-action: manipulation;
 
   &::before {
     content: '';
@@ -189,7 +190,7 @@ const AddButton = styled.button`
   @media ${MOBILE_QUERY} { min-height: 44px; min-width: 44px; }
 `
 
-export default function ChannelRack() {
+export default function ChannelRack({ onOpenPianoRoll }: { onOpenPianoRoll?: (channelId: number) => void }) {
   const { getState, subscribe } = useStore()
   const [, forceUpdate] = useState(0)
   const [addingInstrument, setAddingInstrument] = useState(false)
@@ -252,7 +253,8 @@ export default function ChannelRack() {
             <ChannelName type="button" title={ch.name} $selected={ch.id === selectedChannelId}
               aria-label={`Select ${ch.name}`} aria-pressed={ch.id === selectedChannelId}
               onKeyDown={(event) => { if (event.code === 'Space') event.stopPropagation() }}
-              onClick={() => getState().setState({ selectedChannelId: ch.id })}>
+              onClick={() => getState().setState({ selectedChannelId: ch.id })}
+              onDoubleClick={() => onOpenPianoRoll?.(ch.id)}>
               <span>{ch.name}</span>
             </ChannelName>
             <Steps>
@@ -291,7 +293,7 @@ export default function ChannelRack() {
           onClick={() => setAddingInstrument(true)}>+</AddButton>
       </Footer>
       {addingInstrument && <AddInstrumentDialog onClose={() => setAddingInstrument(false)}
-        onAdd={({ id, label }) => {
+        onSelect={({ id, label }) => {
           setNewChannelId(addChannel(getState(), label, id))
           setAddingInstrument(false)
         }} />}

@@ -207,6 +207,22 @@ function App() {
   if (projectStatus === 'loading') return <ProjectMessage>Loading project…</ProjectMessage>
   if (projectStatus === 'error') return <ProjectMessage>Could not load this project.</ProjectMessage>
 
+  const openChannelPianoRoll = (channelId: number) => {
+    getState().setState({ selectedChannelId: channelId })
+    bindSelectedChannel(getState())
+    if (mobile) {
+      setMobilePanel('pianoRoll')
+      return
+    }
+    const state = getState()
+    const zIndex = state.maxZIndex + 1
+    state.setState({
+      windowVisibility: { ...state.windowVisibility, pianoRoll: true },
+      windowLayout: { ...state.windowLayout, pianoRoll: { ...state.windowLayout.pianoRoll, zIndex } },
+      maxZIndex: zIndex,
+    })
+  }
+
   return (
     <AppContainer>
       <TopBar mobile={mobile} />
@@ -221,7 +237,7 @@ function App() {
         </MobileTabs>
         <MobilePanel aria-label={([...panels, ...SOUND_WINDOWS].find(({ id }) => id === mobilePanel))?.title}>
           {mobilePanel === 'playlist' && <Playlist mobile onOpenPattern={() => setMobilePanel('pianoRoll')} />}
-          {mobilePanel === 'channelRack' && <ChannelRack />}
+          {mobilePanel === 'channelRack' && <ChannelRack onOpenPianoRoll={openChannelPianoRoll} />}
           {mobilePanel === 'pianoRoll' && <PianoRoll />}
           {mobilePanel === 'mixer' && <Mixer />}
           {SOUND_WINDOWS.map(({ id, bank }) => mobilePanel === id && <SoundBrowser key={id} bank={bank} />)}
@@ -234,7 +250,7 @@ function App() {
         <ContentArea>
           {getState().windowVisibility.channelRack && (
             <DraggableWindow id="channelRack" title="Channel Rack">
-              <ChannelRack />
+              <ChannelRack onOpenPianoRoll={openChannelPianoRoll} />
             </DraggableWindow>
           )}
           {getState().windowVisibility.pianoRoll && (
