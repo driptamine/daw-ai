@@ -8,7 +8,7 @@ import type { ChangeEvent as ReactChangeEvent } from 'react'
 import type { StoreState } from '../../store/types'
 import FileMenu from './FileMenu'
 import ShareProject from './ShareProject'
-import { SOUND_WINDOWS } from '../../store/instruments'
+import { bindSelectedChannel, SOUND_WINDOWS } from '../../store/instruments'
 
 const Bar = styled.div`
   display: flex;
@@ -339,8 +339,9 @@ export default function TopBar({ mobile = false }: { mobile?: boolean }) {
 
   const handleWindowToggle = useCallback((id: string) => {
     const s = getState()
+    const bound = id === 'pianoRoll' && bindSelectedChannel(s)
     const visible = !!s.windowVisibility[id]
-    if (visible && isTopWindow(s, id)) {
+    if (visible && isTopWindow(s, id) && !bound) {
       setState({ windowVisibility: { ...s.windowVisibility, [id]: false } })
       return
     }

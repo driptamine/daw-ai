@@ -5,7 +5,7 @@ import type { SoundfontBank } from '../../audio/soundfonts'
 import { getSoundRatings, setSoundRating, subscribeSoundRatings } from '../../store/soundRatings'
 import { playNote, prepareSound } from '../../audio/engine'
 import { getSoundStatus, subscribeSoundStatus } from '../../audio/sampledInstruments'
-import { setPatternSound } from '../../store/instruments'
+import { getPatternChannel, getPatternPreset, setPatternSound } from '../../store/instruments'
 import { useStore } from '../../store/useStore'
 import { theme } from '../../styles/theme'
 
@@ -138,9 +138,9 @@ export default function SoundBrowser({ bank }: { bank: SoundfontBank }) {
 
   const state = getState()
   const target = state.soundBrowserTargets?.[bank]
-  const channel = target?.kind === 'channel' ? state.channels.find((item) => item.id === target.channelId) : undefined
   const pattern = state.patterns.find((item) => item.id === state.currentPattern)
-  const assigned = channel?.preset ?? pattern?.soundPreset ?? state.pianoPreset
+  const channel = target?.kind === 'channel' ? state.channels.find((item) => item.id === target.channelId) : getPatternChannel(state, pattern)
+  const assigned = channel?.preset ?? getPatternPreset(state, pattern)
   const value = assigned.startsWith(`soundfont:${bank}:`) ? assigned : lastSound
   const status = useSyncExternalStore(subscribeSoundStatus, () => getSoundStatus(value))
   const results = useMemo(() => {

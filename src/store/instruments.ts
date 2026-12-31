@@ -1,4 +1,4 @@
-import type { StoreState } from './types'
+import type { AppState, Pattern, StoreState } from './types'
 import type { SoundfontBank } from '../audio/soundfonts'
 import { theme } from '../styles/theme'
 
@@ -26,6 +26,12 @@ export function addChannel(state: StoreState, name: string, preset: string): num
 }
 
 export function setPatternSound(state: StoreState, preset: string) {
+  const pattern = state.patterns.find(({ id }) => id === state.currentPattern)
+  const channel = getPatternChannel(state, pattern)
+  if (channel) {
+    state.setState({ channels: state.channels.map((item) => item.id === channel.id ? { ...item, preset } : item) })
+    return
+  }
   state.setState({
     pianoPreset: preset,
     patterns: state.patterns.map((pattern) => ({
@@ -33,6 +39,24 @@ export function setPatternSound(state: StoreState, preset: string) {
       soundPreset: pattern.id === state.currentPattern ? preset : pattern.soundPreset ?? state.pianoPreset,
     })),
   })
+}
+
+export function getPatternChannel(state: AppState, pattern?: Pattern) {
+  return state.channels.find(({ id }) => id === pattern?.channelId)
+}
+
+export function getPatternPreset(state: AppState, pattern?: Pattern): string {
+  return getPatternChannel(state, pattern)?.preset ?? pattern?.soundPreset ?? state.pianoPreset
+}
+
+export function bindSelectedChannel(state: StoreState): boolean {
+  const selected = state.channels.find(({ id }) => id === state.selectedChannelId)
+  const pattern = state.patterns.find(({ id }) => id === state.currentPattern)
+  if (!selected || !pattern || pattern.channelId === selected.id) return false
+  state.setState({ patterns: state.patterns.map((item) => item.id === pattern.id
+    ? { ...item, channelId: selected.id, soundPreset: selected.preset }
+    : item) })
+  return true
 }
 
 export function openSoundBrowser(state: StoreState, bank: SoundfontBank, channelId?: number) {

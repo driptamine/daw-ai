@@ -7,7 +7,7 @@ import { importMidiIntoProject } from '../../store/midi'
 import { getNoteEvents, getPatternSteps, parseNoteKey } from '../../audio/patternNotes'
 import type { Pattern } from '../../store/types'
 import SoundSelect from '../SoundSelect/SoundSelect'
-import { setPatternSound } from '../../store/instruments'
+import { getPatternChannel, getPatternPreset, setPatternSound } from '../../store/instruments'
 import { memo, useMemo, useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
 import type { ChangeEvent, MouseEvent as ReactMouseEvent } from 'react'
 
@@ -359,7 +359,8 @@ export default function PianoRoll() {
   const state = getState()
   const currentPattern = state.patterns.find((p) => p.id === state.currentPattern) || state.patterns[0]
   const notes = useMemo(() => new Set(currentPattern?.notes ?? []), [currentPattern?.notes])
-  const pianoPreset = currentPattern?.soundPreset ?? state.pianoPreset
+  const pianoChannel = getPatternChannel(state, currentPattern)
+  const pianoPreset = getPatternPreset(state, currentPattern)
   const patternSteps = getPatternSteps(currentPattern)
   const totalSteps = Math.max(timelineSteps, patternSteps + 64)
   const pitches = useMemo(() => [...notes].map((key) => parseNoteKey(key)[0]).filter(Number.isFinite), [notes])
@@ -404,9 +405,10 @@ export default function PianoRoll() {
     return p && p.notes ? p.notes : []
   }, [getState])
 
-  const getCurrentSound = useCallback(() => {
+  const previewNote = useCallback((midi: number, duration: number) => {
     const current = getState()
-    return current.patterns.find((pattern) => pattern.id === current.currentPattern)?.soundPreset ?? current.pianoPreset
+    const pattern = current.patterns.find(({ id }) => id === current.currentPattern)
+    playNote(getPatternPreset(current, pattern), midi, duration, 0.9, undefined, getPatternChannel(current, pattern)?.id)
   }, [getState])
 
   const setNotes = useCallback((arr: string[], eventOverride?: Pattern['noteEvents']) => {
@@ -565,7 +567,7 @@ export default function PianoRoll() {
       if (mode === 'add') {
         if (!set.has(key)) {
           set.add(key)
-          playNote(getCurrentSound(), cell.noteIndex + 36, newNoteLengthSteps * 60 / s.bpm / 4, 0.9)
+          previewNote(cell.noteIndex + 36, newNoteLengthSteps * 60 / s.bpm / 4)
           setNotes([...set])
         }
       } else if (set.has(key)) {
@@ -605,7 +607,7 @@ export default function PianoRoll() {
             if (additive) next.delete(tapKey)
           } else {
             next.add(tapKey)
-            playNote(getCurrentSound(), parseNoteKey(tapKey)[0] + 36, 0.5, 0.9)
+            previewNote(parseNoteKey(tapKey)[0] + 36, 0.5)
           }
           setSelected(next)
         } else if (!additive) {
@@ -656,7 +658,7 @@ export default function PianoRoll() {
       } else {
         set.add(key)
         mode = 'add'
-        playNote(getCurrentSound(), noteIndex + 36, newNoteLengthSteps * 60 / s.bpm / 4, 0.9)
+        previewNote(noteIndex + 36, newNoteLengthSteps * 60 / s.bpm / 4)
       }
       setNotes([...set])
       setSelected(new Set())
@@ -961,13 +963,16 @@ export default function PianoRoll() {
           </span>
         ))}
         <label style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 3 }}>
-          <span style={{ fontSize: fontSize.xs, color: theme.textDim }}>Sound</span>
+          <span style={{ fontSize: fontSize.xs, color: pianoChannel ? theme.green : theme.textDim }}>
+            {pianoChannel ? `Channel: ${pianoChannel.name}` : 'Sound'}
+          </span>
           <SoundSelect
             value={pianoPreset}
+            channelId={pianoChannel?.id}
             onFocusReturn={() => gridRef.current?.focus({ preventScroll: true })}
             onChange={(preset) => {
               setPatternSound(getState(), preset)
-              playNote(preset, 60, 0.5, 0.9)
+              previewNote(60, 0.5)
             }}
           />
         </label>
@@ -997,7 +1002,7 @@ export default function PianoRoll() {
                   key={i}
                   $black={isBlackKey(highestNote - i)}
                   $dimmed={!!(activeScaleNotes && !activeScaleNotes.includes((((highestNote - i) % 12) + 12) % 12))}
-                  onMouseDown={() => playNote(pianoPreset, (highestNote - i) + 36, 0.6, 0.9)}
+                  onMouseDown={() => previewNote((highestNote - i) + 36, 0.6)}
                 >
                   {isBlackKey(highestNote - i) ? '' : getNoteName(highestNote - i)}
                 </Key>

@@ -62,20 +62,45 @@ const Row = styled.div<{ $even: boolean }>`
   }
 `
 
-const ChannelName = styled.div`
+const ChannelName = styled.button<{ $selected: boolean }>`
   width: 48px;
-  padding: 0 6px;
+  min-height: 26px;
+  padding: 0 3px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  border: 0;
+  background: transparent;
   font-size: ${fontSize.xs};
   color: ${theme.text};
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   flex-shrink: 0;
   cursor: pointer;
 
+  &::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: ${({ $selected }) => $selected ? theme.green : theme.textDim};
+  }
+  span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   &:hover {
     color: ${theme.accent};
   }
+  @media ${MOBILE_QUERY} { min-height: 44px; }
+`
+
+const MuteButton = styled.button`
+  color: ${theme.text};
+  background: ${theme.panelBg};
+  border: 1px solid ${theme.panelBorder};
+  border-radius: 3px;
+  padding: 2px 4px;
+  font-size: ${fontSize.xs};
+  cursor: pointer;
+  &[aria-pressed='true'] { color: ${theme.red}; }
+  @media ${MOBILE_QUERY} { min-height: 36px; }
 `
 
 const Steps = styled.div`
@@ -181,6 +206,7 @@ export default function ChannelRack() {
 
   const state = getState()
   const { channels, currentStep } = state
+  const selectedChannelId = state.selectedChannelId ?? state.patterns.find(({ id }) => id === state.currentPattern)?.channelId
 
   const handleToggleStep = useCallback((chIdx: number, stepIdx: number) => {
     const ch = channels[chIdx]
@@ -223,8 +249,11 @@ export default function ChannelRack() {
       <ScrollArea>
         {channels.map((ch, chIdx) => (
           <Row key={ch.id} ref={ch.id === newChannelId ? newRow : undefined} $even={chIdx % 2 === 0}>
-            <ChannelName title={ch.name} onClick={() => handleMuteToggle(chIdx)}>
-              {ch.mute && '✕ '}{ch.name}
+            <ChannelName type="button" title={ch.name} $selected={ch.id === selectedChannelId}
+              aria-label={`Select ${ch.name}`} aria-pressed={ch.id === selectedChannelId}
+              onKeyDown={(event) => { if (event.code === 'Space') event.stopPropagation() }}
+              onClick={() => getState().setState({ selectedChannelId: ch.id })}>
+              <span>{ch.name}</span>
             </ChannelName>
             <Steps>
               {ch.steps.map((active, stepIdx) => (
@@ -238,6 +267,8 @@ export default function ChannelRack() {
               ))}
             </Steps>
             <Controls>
+              <MuteButton type="button" title={`Mute ${ch.name}`} aria-label={`Mute ${ch.name}`} aria-pressed={ch.mute}
+                onClick={() => handleMuteToggle(chIdx)}>M</MuteButton>
               <SoundSelect compact channelId={ch.id} value={ch.preset || 'synth'} onChange={(preset) => handlePresetChange(chIdx, preset)} />
               <ChanLabel>{ch.vol}</ChanLabel>
               <Level onClick={(e) => {

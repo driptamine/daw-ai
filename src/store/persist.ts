@@ -85,7 +85,7 @@ export function projectPatch(data: unknown): Partial<AppState> {
     if (values[key] !== undefined) patch[key] = values[key]
   }
   if (!Object.keys(patch).length) throw new Error('Project is empty')
-  return patch as Partial<AppState>
+  return { ...patch, selectedChannelId: undefined } as Partial<AppState>
 }
 
 export type { PersistKey }

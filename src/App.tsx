@@ -5,7 +5,7 @@ import ChannelRack from './components/ChannelRack/ChannelRack'
 import PianoRoll from './components/PianoRoll/PianoRoll'
 import Mixer from './components/Mixer/Mixer'
 import SoundBrowser from './components/SoundBrowser/SoundBrowser'
-import { SOUND_WINDOWS } from './store/instruments'
+import { bindSelectedChannel, SOUND_WINDOWS } from './store/instruments'
 import BrowserSidebar from './components/BrowserSidebar/BrowserSidebar'
 import Playlist from './components/Playlist/Playlist'
 import DraggableWindow from './components/DraggableWindow/DraggableWindow'
@@ -213,7 +213,10 @@ function App() {
       {mobile ? <>
         <MobileTabs aria-label="Editors">
           {[...panels, ...SOUND_WINDOWS].map(({ id, label }) => (
-            <button key={id} type="button" aria-pressed={mobilePanel === id} onClick={() => setMobilePanel(id)}>{label}</button>
+            <button key={id} type="button" aria-pressed={mobilePanel === id} onClick={() => {
+              if (id === 'pianoRoll') bindSelectedChannel(getState())
+              setMobilePanel(id)
+            }}>{label}</button>
           ))}
         </MobileTabs>
         <MobilePanel aria-label={([...panels, ...SOUND_WINDOWS].find(({ id }) => id === mobilePanel))?.title}>
@@ -235,7 +238,7 @@ function App() {
             </DraggableWindow>
           )}
           {getState().windowVisibility.pianoRoll && (
-            <DraggableWindow id="pianoRoll" title="Piano Roll">
+            <DraggableWindow id="pianoRoll" title="Piano Roll" onActivate={() => bindSelectedChannel(getState())}>
               <PianoRoll />
             </DraggableWindow>
           )}

@@ -2,7 +2,8 @@ import { SOUND_PRESETS, midiToFreq } from './presets'
 import { SAMPLED_PRESET_MAP } from './soundfonts'
 import { isOpenDAWPreset, OPENDAW_PRESETS } from './openDAWSounds'
 import { cancelSampledPreview, pinSampledInstruments, playSampledInstrument, prepareSampledInstrument, stopSampledInstruments } from './sampledInstruments'
-import type { AppState } from '../store/types'
+import type { AppState, Pattern } from '../store/types'
+import { getPatternChannel, getPatternPreset } from '../store/instruments'
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
@@ -427,14 +428,18 @@ export async function preparePlaybackSounds(state: AppState): Promise<void> {
   state.channels.forEach((channel, index) => {
     if (audible(index) && channel.steps.some(Boolean)) add(channel.preset, channel.id)
   })
+  const preparePattern = (pattern: Pattern | undefined, fallbackChannelId?: number) => {
+    if (!pattern?.notes.length) return
+    const channel = getPatternChannel(state, pattern)
+    if (channel && !audible(state.channels.indexOf(channel))) return
+    add(getPatternPreset(state, pattern), channel?.id ?? fallbackChannelId)
+  }
   if (state.patternMode) {
-    const pattern = state.patterns.find((item) => item.id === state.currentPattern)
-    if (pattern?.notes.length) add(pattern.soundPreset ?? state.pianoPreset)
+    preparePattern(state.patterns.find((item) => item.id === state.currentPattern))
   } else {
     state.playlistClips.forEach((clip) => {
       if (!audible(clip.track)) return
-      const pattern = state.patterns.find((item) => item.id === clip.patternId)
-      if (pattern?.notes.length) add(pattern.soundPreset ?? state.pianoPreset, state.channels[clip.track]?.id)
+      preparePattern(state.patterns.find((item) => item.id === clip.patternId), state.channels[clip.track]?.id)
     })
   }
   pinSampledInstruments([...requests.values()].map(({ preset }) => preset))

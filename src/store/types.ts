@@ -25,6 +25,7 @@ export interface Pattern {
   name: string
   notes: string[]
   soundPreset?: string
+  channelId?: number
   noteEvents?: Record<string, NoteEvent[]>
   lengthSteps?: number
   midiChannel?: number
@@ -73,6 +74,7 @@ export interface WindowLayout {
 }
 
 export interface AppState {
+  selectedChannelId?: number
   soundBrowserTargets?: Partial<Record<SoundfontBank, { kind: 'pattern' } | { kind: 'channel'; channelId: number }>>
   isPlaying: boolean
   playStart: number

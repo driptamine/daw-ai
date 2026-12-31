@@ -4,6 +4,7 @@ import type { Pattern, StoreState } from '../store/types'
 import { getPatternSteps, parseNoteKey } from '../audio/patternNotes'
 import { audioStats, getContext, playAudioBuffer, playChannel, playNote, preparePlaybackSounds, resumeAudio, stopAllAudio, syncMixer } from '../audio/engine'
 import { getAudioAsset } from '../audio/assets'
+import { getPatternChannel, getPatternPreset } from '../store/instruments'
 
 const BAR_STEPS = 16
 const PATTERN_STEPS = 32
@@ -47,22 +48,27 @@ function playPatternNotes(
   channelId?: number,
   fromOffset = 0,
 ): void {
+  if (!pattern) return
+  const channel = getPatternChannel(state, pattern)
+  if (channel && !isChannelAudible(state, state.channels.indexOf(channel))) return
+  const preset = getPatternPreset(state, pattern)
+  const output = channel?.id ?? channelId
   const secondsPerStep = 60 / state.bpm / 4
-  pattern?.notes.forEach((key) => {
+  pattern.notes.forEach((key) => {
     const [noteIndex, noteCol] = parseNoteKey(key)
     if (noteIndex < -36 || noteIndex > 91 || noteCol + 1 <= col + fromOffset || noteCol >= col + 1) return
     const events = pattern.noteEvents?.[key]
     if (!events) {
       const offset = noteCol - col
       if (offset < fromOffset || offset >= 1) return
-      playNote(pattern.soundPreset ?? state.pianoPreset, noteIndex + 36, 0.5, 0.9, when + offset * secondsPerStep, channelId)
+      playNote(preset, noteIndex + 36, 0.5, 0.9, when + offset * secondsPerStep, output)
       return
     }
     for (const event of events) {
       const offset = noteCol + event.offsetSteps - col
       if (offset < fromOffset || offset >= 1) continue
-      playNote(pattern.soundPreset ?? state.pianoPreset, noteIndex + 36, event.durationSteps * secondsPerStep,
-        event.velocity, when + offset * secondsPerStep, channelId)
+      playNote(preset, noteIndex + 36, event.durationSteps * secondsPerStep,
+        event.velocity, when + offset * secondsPerStep, output)
     }
   })
 }
@@ -205,7 +211,7 @@ export function useTransport(): void {
 
     const soundSignature = (state: StoreState) => JSON.stringify([
       state.pianoPreset,
-      state.patterns.map((pattern) => [pattern.id, pattern.soundPreset]),
+      state.patterns.map((pattern) => [pattern.id, pattern.soundPreset, pattern.channelId]),
       state.channels.map((channel) => [channel.id, channel.preset]),
     ])
 

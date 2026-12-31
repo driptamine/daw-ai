@@ -149,7 +149,7 @@ let store: StoreState = {
 
 const HISTORY_LIMIT = 100
 const COALESCE_MS = 500
-const TRANSIENT_KEYS = new Set<string>(['isPlaying', 'currentStep', 'playheadRow'])
+const TRANSIENT_KEYS = new Set<string>(['isPlaying', 'currentStep', 'playheadRow', 'selectedChannelId'])
 
 type HistorySnapshot = Omit<AppState, 'isPlaying' | 'currentStep' | 'playheadRow'>
 

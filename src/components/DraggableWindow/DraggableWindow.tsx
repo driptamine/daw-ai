@@ -9,6 +9,7 @@ interface DraggableWindowProps {
   title: ReactNode
   actions?: ReactNode
   children?: ReactNode
+  onActivate?: () => void
 }
 
 type ResizeMode = 'corner' | 'bottom' | 'top'
@@ -44,7 +45,7 @@ const WinBtn = styled.button`
   }
 `
 
-export default function DraggableWindow({ id, title, actions, children }: DraggableWindowProps) {
+export default function DraggableWindow({ id, title, actions, children, onActivate }: DraggableWindowProps) {
   const { getState, setState } = useStore()
   const elRef = useRef<HTMLDivElement | null>(null)
   const posRef = useRef<Point | null>(null)
@@ -208,6 +209,7 @@ export default function DraggableWindow({ id, title, actions, children }: Dragga
         flexDirection: 'column',
       }}
       onPointerDownCapture={() => {
+        onActivate?.()
         const s = getState()
         const win = s.windowLayout[id]
         if (!win) return
