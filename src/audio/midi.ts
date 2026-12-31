@@ -35,7 +35,7 @@ export function importMidi(data: ArrayBuffer, name: string, firstId: number, fal
       name: track.name.trim() || `${name.replace(/\.(mid|midi)$/i, '')} ${patterns.length + 1}`,
       notes: Object.keys(noteEvents),
       noteEvents,
-      lengthSteps: Math.max(32, Math.ceil(end / 16) * 16),
+      lengthSteps: Math.max(16, Math.ceil(end / 16) * 16),
       midiChannel: track.channel,
       midiProgram: track.instrument.number,
     })

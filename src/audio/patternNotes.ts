@@ -10,7 +10,7 @@ export function getNoteEvents(pattern: Pattern | undefined, key: string, bpm: nu
 }
 
 export function getPatternSteps(pattern?: Pattern): number {
-  let end = Math.max(32, pattern?.lengthSteps ?? 0)
+  let end = 16
   for (const key of pattern?.notes ?? []) {
     const [, step] = parseNoteKey(key)
     if (!Number.isFinite(step)) continue
@@ -19,5 +19,7 @@ export function getPatternSteps(pattern?: Pattern): number {
       end = Math.max(end, step + event.offsetSteps + event.durationSteps)
     }
   }
+  // Older MIDI imports stored 32 steps even when every note fit in the first bar.
+  if (pattern?.lengthSteps !== 32 || end > 16) end = Math.max(end, pattern?.lengthSteps ?? 0)
   return Math.ceil(end / 16) * 16
 }
