@@ -9,7 +9,7 @@ import type { Pattern } from '../../store/types'
 import SoundSelect from '../SoundSelect/SoundSelect'
 import { getPatternChannel, getPatternPreset, setPatternSound } from '../../store/instruments'
 import { memo, useMemo, useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react'
-import type { ChangeEvent, MouseEvent as ReactMouseEvent } from 'react'
+import type { ChangeEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 
 const MIN_ZOOM = 0.125
 const MAX_ZOOM = 4
@@ -67,6 +67,8 @@ const RulerTrack = styled.div`
   background-color: ${theme.surface};
   background-image: linear-gradient(to right, transparent calc(100% - 1px), #657078 0), linear-gradient(to right, transparent calc(100% - 0.5px), rgba(65, 73, 79, var(--piano-grid-opacity, 1)) 0);
   background-size: calc(var(--piano-step-width, 24px) * 16) 100%, var(--piano-grid-width, 24px) 100%;
+  cursor: crosshair;
+  touch-action: none;
 `
 
 const BarLabel = styled.span`
@@ -185,7 +187,7 @@ const ToolBtn = styled.button<{ $active: boolean }>`
 const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 
 type ScaleMode = 'ionian' | 'aeolian' | 'phrygian' | 'locrian'
-type Tool = 'draw' | 'select'
+type Tool = 'draw' | 'select' | 'seek'
 
 interface Marquee {
   x0: number
@@ -367,11 +369,44 @@ export default function PianoRoll() {
   const lowestNote = Math.max(-36, Math.min(0, ...pitches))
   const highestNote = Math.min(91, Math.max(47, ...pitches))
   const totalKeys = highestNote - lowestNote + 1
-  const playheadCol = state.currentStep >= 0 ? state.currentStep % patternSteps : -1
+  const playheadCol = (state.currentStep >= 0 ? state.currentStep : state.patternMode ? state.playStart : -1) % patternSteps
   const firstCol = Math.max(0, Math.min(totalSteps - 1, Math.floor(((viewport.left - 40) / stepWidth - 8) / 8) * 8))
   const lastCol = Math.min(totalSteps, Math.ceil((firstCol + viewport.width / stepWidth + 18) / 8) * 8)
   const firstBar = Math.floor(firstCol / 16)
   const visibleBars = Array.from({ length: Math.ceil(lastCol / 16) - firstBar }, (_, index) => firstBar + index)
+
+  const seekFromClientX = useCallback((clientX: number, track: HTMLDivElement, free: boolean) => {
+    const current = getState()
+    const pattern = current.patterns.find((item) => item.id === current.currentPattern)
+    const length = getPatternSteps(pattern)
+    const rawStep = Math.max(0, Math.min(length - 0.001, (clientX - track.getBoundingClientRect().left) / stepWidth))
+    const snap = 16 / Number(gridValue.slice(2))
+    const step = free ? rawStep : Math.floor(rawStep / snap) * snap
+    if (current.playStart !== step || current.currentStep !== step || !current.patternMode) {
+      current.setState({ playStart: step, currentStep: step, patternMode: true })
+    }
+  }, [getState, gridValue, stepWidth])
+
+  const handleSeekPointerDown = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    const track = event.currentTarget
+    const pointerId = event.pointerId
+    seekFromClientX(event.clientX, track, event.altKey)
+    const onMove = (move: PointerEvent) => {
+      if (move.pointerId === pointerId) seekFromClientX(move.clientX, track, move.altKey)
+    }
+    const onUp = (up: PointerEvent) => {
+      if (up.pointerId !== pointerId) return
+      document.removeEventListener('pointermove', onMove)
+      document.removeEventListener('pointerup', onUp)
+      document.removeEventListener('pointercancel', onUp)
+    }
+    document.addEventListener('pointermove', onMove)
+    document.addEventListener('pointerup', onUp)
+    document.addEventListener('pointercancel', onUp)
+  }, [seekFromClientX])
 
   useEffect(() => {
     const visibleEnd = (viewport.left + viewport.width) / stepWidth
@@ -795,6 +830,9 @@ export default function PianoRoll() {
         <ToolBtn $active={tool === 'select'} title="Select" onClick={() => setTool('select')}>
           ▢ Select
         </ToolBtn>
+        <ToolBtn $active={tool === 'seek'} aria-pressed={tool === 'seek'} title="Клик или перетаскивание по сетке перемещает playhead" onClick={() => setTool('seek')}>
+          ▶ Seek
+        </ToolBtn>
         <ToolBtn $active={false} disabled={zoom <= MIN_ZOOM} aria-label="Piano roll zoom out" title="Уменьшить ширину сетки" onClick={() => changeZoom(targetZoom.current / 1.25)}>−</ToolBtn>
         <ToolBtn $active={false} title="Сбросить горизонтальный масштаб на 100%" onClick={() => changeZoom(1)} style={{ minWidth: 48, justifyContent: 'center', fontVariantNumeric: 'tabular-nums' }}>{Number((zoom * 100).toFixed(1))}%</ToolBtn>
         <ToolBtn $active={false} disabled={zoom >= MAX_ZOOM} aria-label="Piano roll zoom in" title="Увеличить ширину сетки" onClick={() => changeZoom(targetZoom.current * 1.25)}>+</ToolBtn>
@@ -988,10 +1026,13 @@ export default function PianoRoll() {
         <GridInner>
           <HeaderRow>
             <RulerCorner />
-            <RulerTrack data-piano-ruler style={{ width: totalSteps * stepWidth }}>
+            <RulerTrack data-piano-ruler style={{ width: totalSteps * stepWidth }}
+              title="Клик или перетаскивание перемещает playhead · Alt — без привязки"
+              onPointerDown={handleSeekPointerDown}>
               {visibleBars.map((bar) => (
                 <BarLabel key={bar} style={{ left: bar * 16 * stepWidth + 4 }} title={`Такт ${bar + 1}`}>{bar + 1}</BarLabel>
               ))}
+              {playheadCol >= 0 && <Playhead $pos={playheadCol} />}
             </RulerTrack>
           </HeaderRow>
 
@@ -1009,12 +1050,15 @@ export default function PianoRoll() {
               ))}
             </KeysColumn>
 
-            <GridRows ref={gridRowsRef} style={{ width: totalSteps * stepWidth }}
+            <GridRows ref={gridRowsRef} style={{ width: totalSteps * stepWidth, cursor: tool === 'seek' ? 'crosshair' : undefined }}
+              onPointerDown={tool === 'seek' ? handleSeekPointerDown : undefined}
               onMouseDown={(event) => {
+                if (tool === 'seek') return
                 const cell = cellFromEvent(event.clientX, event.clientY)
                 if (cell) handleCellMouseDown(cell.noteIndex, cell.col, event)
               }}
               onContextMenu={(event) => {
+                if (tool === 'seek') { event.preventDefault(); return }
                 const cell = cellFromEvent(event.clientX, event.clientY)
                 if (cell) handleCellContextMenu(cell.noteIndex, cell.col, event)
               }}
@@ -1038,10 +1082,11 @@ export default function PianoRoll() {
                       data-note-event={index}
                       data-duration-steps={note.durationSteps}
                       $selected={selected.has(key)}
-                      style={{ left: start * stepWidth, top: (highestNote - noteIndex) * 16 + 1, width: Math.max(3, note.durationSteps * stepWidth - 1) }}
+                      style={{ left: start * stepWidth, top: (highestNote - noteIndex) * 16 + 1, width: Math.max(3, note.durationSteps * stepWidth - 1), cursor: tool === 'seek' ? 'crosshair' : undefined }}
                       title={`${getNoteName(noteIndex)} · ${Number(note.durationSteps.toFixed(2))} steps · drag right edge to resize`}
                       onMouseDown={(event) => {
                         if (event.button !== 0) return
+                        if (tool === 'seek') return
                         event.stopPropagation()
                         if (tool === 'select') handleCellMouseDown(noteIndex, col, event)
                         else {
@@ -1050,10 +1095,10 @@ export default function PianoRoll() {
                           startMove(new Set([key]), event.clientX, event.clientY)
                         }
                       }}
-                      onContextMenu={(event) => { event.stopPropagation(); handleCellContextMenu(noteIndex, col, event) }}
+                      onContextMenu={(event) => { event.stopPropagation(); if (tool === 'seek') event.preventDefault(); else handleCellContextMenu(noteIndex, col, event) }}
                     >
                       <span style={{ paddingLeft: 3, pointerEvents: 'none' }}>{getNoteName(noteIndex)}</span>
-                      <NoteResizeHandle data-resize-note={key} title="Изменить длину ноты · Alt — без привязки" onMouseDown={(event) => startNoteResize(key, index, event)} />
+                      <NoteResizeHandle data-resize-note={key} title="Изменить длину ноты · Alt — без привязки" style={{ cursor: tool === 'seek' ? 'crosshair' : undefined }} onMouseDown={(event) => { if (tool !== 'seek') startNoteResize(key, index, event) }} />
                     </NoteBlock>
                   )
                 })
