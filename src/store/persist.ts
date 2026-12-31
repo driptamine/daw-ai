@@ -1,6 +1,7 @@
 import type { AppState, StoreState } from './types'
 
 const STORAGE_KEY = 'daw-ai:project:v1'
+const WINDOW_LAYOUT_KEY = 'daw-ai:window-layout:v1'
 const isSharedProject = () => /^\/project\//.test(window.location.pathname)
 
 export const PERSIST_KEYS = [
@@ -33,9 +34,31 @@ export function loadPersisted(): Record<string, unknown> | null {
   }
 }
 
+export function loadWindowLayout(): unknown {
+  try {
+    const raw = window.localStorage.getItem(WINDOW_LAYOUT_KEY)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
 let persistTimer: ReturnType<typeof setTimeout> | null = null
+let layoutTimer: ReturnType<typeof setTimeout> | null = null
+let lastLayout: AppState['windowLayout'] | null = null
 
 export function schedulePersist(state: StoreState): void {
+  if (state.windowLayout !== lastLayout) {
+    lastLayout = state.windowLayout
+    if (layoutTimer) clearTimeout(layoutTimer)
+    layoutTimer = setTimeout(() => {
+      try {
+        window.localStorage.setItem(WINDOW_LAYOUT_KEY, JSON.stringify(state.windowLayout))
+      } catch {
+        // The window stays usable when browser storage is unavailable.
+      }
+    }, 300)
+  }
   if (isSharedProject()) return
   if (persistTimer) clearTimeout(persistTimer)
   persistTimer = setTimeout(() => {

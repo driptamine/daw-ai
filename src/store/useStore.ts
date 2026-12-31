@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { loadPersisted, schedulePersist } from './persist'
+import { loadPersisted, loadWindowLayout, schedulePersist } from './persist'
 import type {
   AppState,
   Channel,
@@ -9,6 +9,7 @@ import type {
   PersistedProject,
   ReturnTrack,
   StoreState,
+  WindowLayout,
 } from './types'
 
 const defaultChannelList: Channel[] = [
@@ -73,6 +74,31 @@ const defaultStore: AppState = {
   playheadRow: -1,
 }
 
+function isWindowRect(value: unknown): value is Pick<WindowLayout, 'x' | 'y' | 'width' | 'height'> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const rect = value as Record<string, unknown>
+  return (['x', 'y', 'width', 'height'] as const).every((key) => typeof rect[key] === 'number' && Number.isFinite(rect[key]))
+    && Number(rect.x) >= 0 && Number(rect.y) >= 0 && Number(rect.width) >= 120 && Number(rect.height) >= 80
+}
+
+function normalizeWindowLayout(value: unknown): AppState['windowLayout'] {
+  const layout = { ...defaultStore.windowLayout }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return layout
+  const saved = value as Record<string, unknown>
+  for (const [id, base] of Object.entries(layout)) {
+    const item = saved[id]
+    if (!isWindowRect(item)) continue
+    const win = item as WindowLayout
+    if (!Number.isFinite(win.zIndex) || win.zIndex < 0) continue
+    layout[id] = {
+      ...base, x: win.x, y: win.y, width: win.width, height: win.height,
+      zIndex: win.zIndex, maximized: win.maximized === true,
+      restoreRect: isWindowRect(win.restoreRect) ? win.restoreRect : undefined,
+    }
+  }
+  return layout
+}
+
 function normalizeChannels(channels: unknown): Channel[] {
   if (!Array.isArray(channels) || channels.length === 0) return defaultChannelList
   return (channels as Partial<Channel>[]).map((ch, i) => {
@@ -126,6 +152,7 @@ function normalizeClips(clips: unknown, patterns: Pattern[]): Clip[] {
 }
 
 const persisted = loadPersisted() as PersistedProject | null
+const windowLayout = normalizeWindowLayout(loadWindowLayout())
 const normalizedPatterns = normalizePatterns(persisted && persisted.patterns, persisted && persisted.pianoNotes)
 const normalizedCurrent = normalizedPatterns.some((p) => p.id === (persisted && persisted.currentPattern))
   ? (persisted as PersistedProject).currentPattern as number
@@ -137,6 +164,8 @@ let store: StoreState = {
   patterns: normalizedPatterns,
   currentPattern: normalizedCurrent,
   channels: normalizeChannels(persisted ? persisted.channels : null),
+  windowLayout,
+  maxZIndex: Math.max(defaultStore.maxZIndex, ...Object.values(windowLayout).map((win) => win.zIndex)),
   returnTracks: normalizeReturnTracks(persisted ? persisted.returnTracks : null),
   playlistClips: normalizeClips(persisted && persisted.playlistClips, normalizedPatterns),
   audioClips: Array.isArray(persisted?.audioClips) ? persisted.audioClips as AppState['audioClips'] : [],
