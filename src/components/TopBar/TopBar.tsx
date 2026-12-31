@@ -35,7 +35,7 @@ const MenuRow = styled.div`
   align-items: center;
   gap: 0;
   padding: 0 8px;
-  height: 24px;
+  height: 36px;
   border-bottom: 1px solid ${theme.panelBorder};
 `
 
@@ -418,6 +418,7 @@ export default function TopBar({ mobile = false }: { mobile?: boolean }) {
         <MenuItem>View</MenuItem>
         <MenuItem>Options</MenuItem>
         <MenuItem>Tools</MenuItem>
+        <div style={{ marginLeft: 'auto' }}><AccountMenu /></div>
       </MenuRow>
       <ToolRow>
         <Button $active={isPlaying} title="Play" onClick={handlePlay}>▶</Button>
@@ -509,7 +510,6 @@ export default function TopBar({ mobile = false }: { mobile?: boolean }) {
           <Button title="Load project" onClick={handleLoad}>LOAD</Button>
           {projectInput}
           <Label>{patternName}</Label>
-          <AccountMenu />
         </RightSection>
       </ToolRow>
     </Bar>
